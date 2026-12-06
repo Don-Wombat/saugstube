@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 _tmp = Path(tempfile.mkdtemp(prefix="saugstube-test-"))
+os.environ["TZ"] = "Europe/Berlin"   # tests expect German local time
 os.environ.setdefault("DATA_DIR", str(_tmp))
 os.environ.setdefault("SAUGSTUBE_DB", str(_tmp / "test.db"))
 os.environ.setdefault("YTDLP_VENV", str(_tmp / "venv"))
