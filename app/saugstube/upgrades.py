@@ -704,7 +704,7 @@ async def replace(uid: int) -> str:
     if d:
         await downloads.cleanup_source(dict(d), staged)
     db.event("upgrade", tr("„{0} – {1}“ ersetzt: {2} aus {3}", t['artist'], t['title'], quality.label(fmt, br), u['release']))
-    asyncio.get_running_loop().create_task(sync.refresh_navidrome())
+    asyncio.get_running_loop().create_task(sync.refresh_music_server())
     if staged:   # Album liegt jetzt in der Bibliothek: weitere Titel daraus vorschlagen
         take_along_bg(rel.album_dir, u["release"], skip={t["id"]})
     return t["title"]
@@ -781,7 +781,7 @@ async def undo(uid: int) -> str:
     _set(uid, status="undone", message=tr("rückgängig, wieder {0}", old))
     navidrome_marks.queue(t["id"], plan["new"], old, marks)
     db.event("upgrade", tr("Upgrade von „{0} – {1}“ rückgängig gemacht, wieder {2}", t['artist'], t['title'], quality.label(fmt, br)))
-    asyncio.get_running_loop().create_task(sync.refresh_navidrome())
+    asyncio.get_running_loop().create_task(sync.refresh_music_server())
     return t["title"]
 
 

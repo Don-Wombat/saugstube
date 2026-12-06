@@ -1,0 +1,40 @@
+# TrueNAS SCALE (24.10+): Apps › Discover Apps › ⋮ › Install via YAML. Paste this, adjust the values marked with "<-", install.
+# TrueNAS' apps run as user "apps" (568:568); the datasets below must belong to it.
+services:
+  saugstube:
+    image: ghcr.io/don-wombat/saugstube:latest
+    container_name: saugstube
+    restart: unless-stopped
+    user: "568:568"
+    environment:
+      TZ: Europe/Berlin                                 # <-
+      LANGUAGE: en
+      SAUGSTUBE_USERNAME: admin
+      SAUGSTUBE_PASSWORD: change-me-to-a-long-sentence  # <-
+      MUSIC_DIR: /media/music
+      PROWLARR_URL: http://192.168.1.10:9696            # <- your TrueNAS IP and the app's port
+      PROWLARR_API_KEY: ""
+      SABNZBD_URL: http://192.168.1.10:8080
+      SABNZBD_API_KEY: ""
+      SABNZBD_CATEGORY: saugstube
+      SABNZBD_PATH_MAP: ""                              # e.g. /downloads:/media (System › Setup suggests it)
+      MUSIC_SERVER: ""                                  # navidrome | jellyfin | plex | none
+      NAVIDROME_URL: http://192.168.1.10:4533
+      NAVIDROME_USER: ""
+      NAVIDROME_PASSWORD: ""
+      RADARR_URL: http://192.168.1.10:7878
+      RADARR_API_KEY: ""
+      SONARR_URL: http://192.168.1.10:8989
+      SONARR_API_KEY: ""
+      JELLYFIN_URL: http://192.168.1.10:8096
+      JELLYFIN_API_KEY: ""
+      TMDB_TOKEN: ""
+    volumes:
+      - /mnt/tank/apps/saugstube:/data                  # <- dataset for the database
+      - /mnt/tank/media:/media                          # <- the media dataset SABnzbd downloads into
+    ports:
+      - "30480:8080"                                    # web UI at http://<truenas>:30480
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

@@ -5,7 +5,7 @@
 <h1 class="tight">{{ _("Hinzufügen") }}</h1>
 <div class="grid pin">
   <div class="card" style="grid-column: 1 / -1">
-    <div class="card-head"><h2>{{ _("Suchen") }}</h2>{{ info(_('YouTube und SoundCloud laden einen einzelnen Titel in die Playlist. Usenet lädt ein ganzes Release über SABnzbd: es kommt vollständig nach Saugstube-Alben (FLAC als Opus 256), der gesuchte Titel landet in der Playlist. Link: YouTube, SoundCloud oder alles, was yt-dlp kennt.')) }}</div>
+    <div class="card-head"><h2>{{ _("Suchen") }}</h2>{{ info(_('YouTube und SoundCloud laden einen einzelnen Titel in die Playlist. Usenet lädt ein ganzes Release über SABnzbd: es kommt vollständig nach {0} (FLAC als Opus 256), der gesuchte Titel landet in der Playlist. Link: YouTube, SoundCloud oder alles, was yt-dlp kennt.', settings.albums_name)) }}</div>
     {% if up %}<div class="flash info" role="status">{{ icon('upgrade', 16) }}<span>{{ _("Upgrade für") }} <b>{{ up.artist or up.channel }} – {{ up.title }}</b> {{ _("({0}): ein Treffer mit „Als Upgrade prüfen“ wird geladen, verglichen und erscheint als Vorschlag unter Upgrades.", Q.label(up.format, up.bitrate)) }}</span></div>{% endif %}
     <form class="fields" hx-post="/add/search" hx-target="#add-results" hx-swap="innerHTML"{% if up %} hx-trigger="submit, load"{% endif %}>
       {% if up %}<input type="hidden" name="up" value="{{ up.id }}">{% endif %}

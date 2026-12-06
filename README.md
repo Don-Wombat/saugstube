@@ -1,38 +1,105 @@
 # Saugstube
 
-A self-hosted music and media companion for homelabs that already run the *arr stack. Saugstube keeps your SoundCloud and
-YouTube playlists in sync with a local music library, finds better versions of those tracks on Usenet and only replaces them
-after you approved, and gives you one place to discover and add movies and shows for Radarr and Sonarr.
+[![tests](https://github.com/Don-Wombat/saugstube/actions/workflows/tests.yml/badge.svg)](https://github.com/Don-Wombat/saugstube/actions/workflows/tests.yml)
+[![release](https://img.shields.io/github/v/release/Don-Wombat/saugstube)](https://github.com/Don-Wombat/saugstube/releases)
+[![image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/Don-Wombat/saugstube/pkgs/container/saugstube)
+[![license](https://img.shields.io/github/license/Don-Wombat/saugstube)](LICENSE)
 
-The interface is available in **English and German** (switch in the header) and works on phones as a web app.
+A self-hosted music and media companion for homelabs that already run the *arr stack. Saugstube keeps your SoundCloud and
+YouTube playlists in sync with a local music library, finds better versions of those tracks on Usenet and replaces them only
+after you have listened and approved, and gives you one place to discover and add movies and shows for Radarr and Sonarr.
+
+![Discover: shelves of movies with posters, one picked out large](docs/screenshots/discover.png)
+
+English and German interface · works on phones as a web app · image for amd64 and arm64
+
+## Try it
+
+The demo runs without any other service, with made-up music, movies and shows. Nothing is downloaded or changed.
+
+```bash
+docker run --rm -p 8080:8080 -e DEMO=true ghcr.io/don-wombat/saugstube
+```
+
+Then open <http://localhost:8080>.
+
+## Quick start
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Don-Wombat/saugstube/main/compose.yaml
+```
+
+```bash
+curl -fsSL -o .env https://raw.githubusercontent.com/Don-Wombat/saugstube/main/.env.example
+```
+
+Fill in `.env` (media folder, password, the services you use), then:
+
+```bash
+docker compose up -d
+```
+
+Sign in at `http://<host>:8080` and open **System › Setup**: it checks every service and folder and tells you which `.env`
+line to change. Step by step, plus Unraid, TrueNAS and Portainer: [docs/installation.md](docs/installation.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[SoundCloud / YouTube playlist] -->|yt-dlp| B[(Music library<br>+ .m3u)]
+  B --> C[Daily upgrade scan]
+  C -->|search| D[Prowlarr]
+  D -->|whole release| E[SABnzbd]
+  E --> F{Check: fingerprint,<br>spectrum, length}
+  F -->|suggestion with previews| G[You decide]
+  G -->|replace| B
+  B -->|scan| H[Navidrome / Jellyfin / Plex]
+```
 
 ## Features
 
 **Music**
-- **Playlist sync** from SoundCloud (likes, sets) and YouTube playlists via yt-dlp. New tracks are downloaded, removed ones go
-  to a trash folder, every playlist becomes a folder plus an `.m3u` for Navidrome.
+- **Playlist sync** from SoundCloud (likes, sets) and YouTube playlists. New tracks are downloaded, removed ones go to a
+  trash folder, every playlist becomes a folder plus an `.m3u` for your music server.
 - **Substitutes**: if a track cannot be downloaded (DRM, geo-block, deleted), Saugstube looks for the same song on YouTube and
-  retries later.
-- **Upgrades from Usenet**: a daily scan searches your indexers (Prowlarr) for better versions of low-quality tracks, downloads
-  whole releases through SABnzbd, finds the track inside and checks it (Chromaprint fingerprint, spectrum, length). You get a
-  suggestion with previews of both versions and decide: replace, reject or never search again. Replaced files can be undone.
+  tries again later.
+- **Upgrades from Usenet**: a daily scan searches your indexers for better versions of low-quality tracks, downloads the whole
+  release through SABnzbd, finds the track in it and checks it (Chromaprint fingerprint, spectrum, length). You get a
+  suggestion with previews of both versions and decide: replace, reject or never search again. Replacements can be undone.
 - **Quality strand** for every track: Opus · AAC 160 · MP3 320 · FLAC (FLAC is stored as Opus 256).
 - **Add songs** by search or link (YouTube, SoundCloud, anything yt-dlp knows) or from Usenet.
 - **Duplicates** by fingerprint, Navidrome **stars and ratings** carried over when a file is replaced, a **trash** with restore.
 
 **Movies and shows**
-- **Discover**: shelves from TMDB (trending, top rated, new on digital/Blu-ray, popular on streaming services in your country,
-  "because you watched" from Jellyfin, new seasons of your Sonarr shows). Add to Radarr/Sonarr with profile, folder and season
-  selection in two clicks.
-- **Library view** of Radarr and Sonarr with monitoring, search, removal and a live download queue.
+- **Discover**: shelves from TMDB (trending, top rated, new on digital and Blu-ray, popular on streaming services in your
+  country, "because you watched" from Jellyfin, new seasons of your Sonarr shows). Add to Radarr or Sonarr with profile,
+  folder and seasons in two clicks.
+- **Library** of Radarr and Sonarr with monitoring, search, removal and a live download queue.
 
 **Usenet**
-- Search all indexers through Prowlarr, upload NZB files, schedule downloads and move finished ones into a target folder.
+- Search all indexers through Prowlarr, upload NZB files, schedule downloads, move finished ones into a target folder.
 
 **Around it**
-- Live updates over server-sent events, a calm page that never moves under your mouse pointer.
-- Logs page with Saugstube's own log, Radarr/Sonarr/Prowlarr logs and SABnzbd warnings.
-- Read-only JSON API with a bearer token for monitoring tools.
+- **Setup page** that checks every service live and names the cause of a problem: wrong key, other Docker network, wrong port,
+  URL base, SABnzbd folder not visible (with the `SABNZBD_PATH_MAP` that fixes it).
+- Live updates, and a calm page: nothing moves under your mouse pointer while parts of it reload.
+- Login with username and password, or forward auth behind Authelia/Authentik.
+- Logs of Saugstube, Radarr, Sonarr, Prowlarr and SABnzbd in one place; read-only JSON API for monitoring.
+
+## Screenshots
+
+| Upgrade suggestions | Songs with their quality |
+|---|---|
+| ![Upgrade suggestions with fingerprint, spectrum and previews of both versions](docs/screenshots/upgrades.png) | ![Song list with source, quality strand and filters](docs/screenshots/songs.png) |
+| **Movies and shows** | **Setup** |
+| ![Radarr library with download queue](docs/screenshots/movies.png) | ![Setup page checking every service](docs/screenshots/setup.png) |
+
+<p>
+  <img src="docs/screenshots/mobile-discover.png" width="260" alt="Discover on a phone">
+  <img src="docs/screenshots/mobile-upgrades.png" width="260" alt="Upgrades on a phone">
+</p>
+
+Screenshots come from the demo mode (`DEMO=true`).
 
 ## Requirements
 
@@ -41,122 +108,39 @@ matching part of the UI tells you what is missing.
 
 | Service | Used for |
 |---|---|
-| Docker + Compose | running Saugstube |
+| Docker (amd64 or arm64) | running Saugstube |
 | A music folder | the library (playlists and albums) |
-| Navidrome | playing the music; playlists, library scan, stars/ratings |
+| Navidrome, Jellyfin or Plex | playing the music; library scan after changes (Navidrome also: playlists, stars) |
 | Prowlarr + SABnzbd | Usenet search, upgrades, NZB downloads |
 | Radarr + Sonarr | movies and shows |
 | TMDB API token (free) | Discover for movies and shows |
-| Jellyfin | "because you watched" shelf, library scan |
+| Jellyfin | "because you watched" shelf |
 
-## Installation
+How to connect each one: [docs/services.md](docs/services.md).
 
-1. **Get the code** on your Docker host:
+## How is it different from …
 
-   ```bash
-   git clone https://github.com/Don-Wombat/saugstube.git
-   ```
-
-   ```bash
-   cd saugstube
-   ```
-
-2. **Create the configuration** and protect it:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   ```bash
-   chmod 600 .env
-   ```
-
-   Open `.env` and set at least:
-   - `PUID`/`PGID`: the user that owns your media folder,
-   - `MEDIA_PATH`: your media folder on the host (the same one SABnzbd downloads into), mounted as `/media`,
-   - `MUSIC_DIR`: the music folder inside it (default `/media/music`, which Navidrome should use as its library),
-   - `SAUGSTUBE_PASSWORD`: a long password for the web login,
-   - the URLs and API keys of the services you use (API keys are under *Settings › General* in Prowlarr, Radarr and Sonarr,
-     under *Config › General* in SABnzbd).
-
-3. **Network**: Saugstube reaches your services by container name. Put the name of the Docker network they share into
-   `ARR_NETWORK`, or create one and attach your containers to it:
-
-   ```bash
-   docker network create arr
-   ```
-
-4. **Folders**: create the data folder and make sure the container user can write it and the music folder:
-
-   ```bash
-   mkdir -p data
-   ```
-
-   ```bash
-   sudo chown -R 1000:1000 data
-   ```
-
-   (Use your `PUID:PGID` instead of `1000:1000`.)
-
-5. **SABnzbd**: create a category named like `SABNZBD_CATEGORY` (default `saugstube`) whose folder is inside the media folder.
-   SABnzbd and Saugstube must see the media folder under the same path (`/media`), so download paths match.
-
-6. **Start**:
-
-   ```bash
-   docker compose up -d --build
-   ```
-
-   Open `http://<your-host>:8080` and sign in with `SAUGSTUBE_USERNAME` (default `admin`) and your password. Add a playlist
-   under *Music › Playlists*; the first sync starts right away.
-
-### Behind a reverse proxy
-
-Recommended for anything beyond your LAN. In `compose.yaml` remove the `ports:` section and attach the container to your
-proxy's network, then point the proxy host to `http://saugstube:8080` and set:
-
-```bash
-TRUSTED_PROXIES=nginx-proxy-manager
-```
-
-(the container name, IP or network of your proxy). From then on only the proxy may connect, and the login lockout uses the real
-client address from `X-Forwarded-For`. Server-sent events need no extra proxy settings; Saugstube sends
-`X-Accel-Buffering: no` itself.
-
-### Password hash instead of a plain password
-
-```bash
-docker exec -it saugstube python -m saugstube.auth
-```
-
-Put the printed value into `SAUGSTUBE_PASSWORD_HASH` and remove `SAUGSTUBE_PASSWORD`.
-
-### Updating
-
-```bash
-git pull
-```
-
-```bash
-docker compose up -d --build
-```
-
-yt-dlp is not part of the image: it lives in `data/venv` and updates itself at start and once a day.
+- **Lidarr** manages artists and whole albums from indexers. Saugstube starts from playlists you already curate on
+  SoundCloud and YouTube, works per track and asks before it replaces anything. Both can share a library.
+- **spotDL** and similar tools download a playlist once from YouTube. Saugstube keeps syncing, and then looks for better
+  sources on Usenet instead of staying at YouTube quality.
+- **Soularr** feeds Lidarr's wanted list from Soulseek. Saugstube uses your existing Prowlarr and SABnzbd.
 
 ## Configuration
 
-All settings live in `.env`; [`.env.example`](.env.example) lists and explains every variable. The most important ones:
+Everything lives in `.env`; [`.env.example`](.env.example) explains every variable. The most important ones:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `LANGUAGE` | `en` | UI language without browser preference, language of background messages (`en`, `de`) |
 | `SAUGSTUBE_USERNAME` / `SAUGSTUBE_PASSWORD` | `admin` / – | web login; without a password the UI stays locked |
-| `TRUSTED_PROXIES` | – | reverse proxy allowed to set `X-Forwarded-*` |
-| `MUSIC_DIR` | `/media/music` | music library inside the container |
-| `SYNC_INTERVAL` | `21600` | seconds between playlist syncs |
-| `UPGRADE_BATCH` | `100` | tracks per daily upgrade scan (mind your indexers' API limits) |
-| `TMDB_REGION` | from `LANGUAGE` | country for streaming providers and charts |
-| `TRASH_DAYS` | `14` | days before deleted files are gone for good |
+| `MEDIA_PATH` / `MUSIC_DIR` | – / `/media/music` | media folder on the host, music library inside it |
+| `SABNZBD_PATH_MAP` | – | only if SABnzbd sees the media folder under another path |
+| `MUSIC_SERVER` | first configured | `navidrome`, `jellyfin`, `plex` or `none` |
+| `TRUSTED_PROXIES` / `AUTH_HEADER` | – | reverse proxy, forward auth |
+| `LANGUAGE` | `en` | UI language without browser preference, language of background messages (`en`, `de`) |
+| `SYNC_INTERVAL` / `UPGRADE_BATCH` | `21600` / `100` | seconds between syncs, tracks per daily upgrade scan |
+
+Problems: [docs/troubleshooting.md](docs/troubleshooting.md). Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Development
 
@@ -164,10 +148,8 @@ All settings live in `.env`; [`.env.example`](.env.example) lists and explains e
 ./test.sh
 ```
 
-creates a virtual environment in `.venv-test` and runs the test suite (Python 3.11+). The app is FastAPI + Jinja + htmx with
-SQLite, no build step. Texts are written in German in the source and translated in
-[`app/saugstube/translations/en.json`](app/saugstube/translations/en.json); `tests/test_i18n.py` fails when a text has no
-translation.
+creates a virtual environment and runs the test suite. FastAPI + Jinja + htmx with SQLite, no build step. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security
 

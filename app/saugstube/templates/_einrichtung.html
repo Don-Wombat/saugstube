@@ -1,0 +1,29 @@
+{% from "macros.html" import icon, state %}
+{% set ST = {'ok': ('ok', 'ok'), 'warn': ('warn', 'warn'), 'error': ('error', 'error'), 'off': ('unknown', 'unknown'), 'info': ('info', 'info'), 'wait': ('wait', 'wait')} %}
+<div id="setup-report">
+  <div class="setup-bar">
+    {% set n_err = _('ein Problem') if r.errors == 1 else _('{0} Probleme', r.errors) %}{% set n_warn = _('ein Hinweis') if r.warnings == 1 else _('{0} Hinweise', r.warnings) %}
+    {% if r.errors %}{{ state('error', 'error', n_err) }}{% endif %}{% if r.warnings %}{{ state('warn', 'warn', n_warn) }}{% endif %}{% if not r.errors and not r.warnings %}{{ state('ok', 'ok', _('alles eingerichtet')) }}{% endif %}
+    <span class="muted small">{% if again %}<span class="just">{{ _("eben erneut geprüft") }}</span>{% else %}{{ _("geprüft {0}", r.checked|ago) }}{% endif %}</span>
+    <button class="btn small" hx-get="/_einrichtung?again=1" hx-target="#setup-report" hx-swap="outerHTML">{{ icon('retry', 14) }}{{ _("Erneut prüfen") }}</button>
+  </div>
+  <div class="grid pin">
+  {% for gid, title, items in r.groups %}
+    <div class="card" id="setup-{{ gid }}">
+      <div class="card-head"><h2>{{ title }}</h2></div>
+      <ul class="list setup-list">
+      {% for i in items %}
+        <li id="setup-{{ i.key }}" data-anchor class="setup-{{ i.state }}">
+          <div class="grow">
+            <div class="title">{{ i.name }} <span class="muted small">{{ i.for }}</span></div>
+            <div class="detail">{% set s = ST[i.state] %}{{ state(s[0], s[1], i.detail) }}</div>
+            {% if i.fix %}<div class="detail muted setup-fix">{{ i.fix }}</div>{% endif %}
+            {% if i.env %}<pre class="setup-env" aria-label="{{ _('Zeilen für die .env') }}">{{ i.env|join('\n') }}</pre>{% endif %}
+          </div>
+        </li>
+      {% endfor %}
+      </ul>
+    </div>
+  {% endfor %}
+  </div>
+</div>

@@ -17,7 +17,7 @@
   <section class="dspot{{ ' sq' if kind == 'music' }}" id="dspot" data-anchor>
     {% if img %}<img class="dspot-img" src="/poster/remote?u={{ img|urlencode }}" alt="" onerror="this.remove()">{% endif %}
     <div class="dspot-txt">
-      <div class="dspot-k">{{ _('Bester Vorschlag aus') if kind == 'music' else _('Tipp aus') }} „{{ spot_from }}“</div>
+      <div class="dspot-k">{{ _('Bester Vorschlag aus „{0}“', spot_from) if kind == 'music' else _('Tipp aus „{0}“', spot_from) }}</div>
       <h2>{{ spot.title }}</h2>
       <div class="dspot-meta">{% if kind == 'music' %}{{ spot.artist }}{% if spot.seeds %} {{ _("· passt zu {0}", spot.seeds[:3]|join(', ')) }}{% endif %}{% else %}{{ spot.year or '' }}{% if spot.rating %} · ★ {{ spot.rating|dec1 }}{% endif %}{% endif %}</div>
       {% if spot.overview %}<p>{{ spot.overview|truncate(230) }}</p>{% endif %}

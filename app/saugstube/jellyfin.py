@@ -46,6 +46,18 @@ async def scan() -> None:
     await _call("POST", "/Library/Refresh")
 
 
+async def scan_music() -> None:
+    """Scan only the music libraries (CollectionType "music"); without one, all libraries."""
+    folders = await _call("GET", "/Library/VirtualFolders") or []
+    music = [f.get("ItemId") for f in folders if (f.get("CollectionType") or "").lower() == "music" and f.get("ItemId")]
+    if not music:
+        await scan()
+        return
+    for item_id in music:
+        await _call("POST", f"/Items/{item_id}/Refresh", params={"Recursive": "true", "MetadataRefreshMode": "Default",
+                                                                 "ImageRefreshMode": "Default"})
+
+
 async def status() -> dict:
     """{'running', 'pct', 'last_end', 'last_status'} der Aufgabe 'Scan Media Library'."""
     tasks = await _call("GET", "/ScheduledTasks", params={"isHidden": "false"}) or []

@@ -18,7 +18,7 @@ def media(tmp_path, monkeypatch):
 
     async def nothing():
         return None
-    monkeypatch.setattr(sync, "refresh_navidrome", nothing)
+    monkeypatch.setattr(sync, "refresh_music_server", nothing)
     return tmp_path / "media"
 
 
@@ -116,9 +116,9 @@ async def test_download_flow(media, monkeypatch):
     assert d["status"] == "done", d["message"]
     assert "„Stolen Dance“ in DlPl" in d["message"] and not src.exists() and calls["del"] == ["SABnzbd_nzo_1"]
     t = db.one("SELECT * FROM tracks WHERE playlist_id=?", (pid,))
-    assert t["lokal"] == 1 and t["source"] == "usenet" and t["file"] == "Saugstube-Alben/Milky Chance/Sadnecessary (2014)/01 - Stolen Dance.opus"
-    assert "../Saugstube-Alben/Milky Chance/Sadnecessary (2014)/01 - Stolen Dance.opus" in (settings.playlists_dir / "DlPl.m3u").read_text()
-    assert db.one("SELECT files FROM albums WHERE path LIKE 'Saugstube-Alben/Milky Chance/%'")["files"] == 2
+    assert t["lokal"] == 1 and t["source"] == "usenet" and t["file"] == "Albums/Milky Chance/Sadnecessary (2014)/01 - Stolen Dance.opus"
+    assert "../Albums/Milky Chance/Sadnecessary (2014)/01 - Stolen Dance.opus" in (settings.playlists_dir / "DlPl.m3u").read_text()
+    assert db.one("SELECT files FROM albums WHERE path LIKE 'Albums/Milky Chance/%'")["files"] == 2
 
 
 async def test_storage_outside_media_rejected(media):

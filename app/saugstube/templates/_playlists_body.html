@@ -24,7 +24,7 @@
           <button class="btn small quiet" hx-post="/playlists/{{ p.id }}/toggle" hx-target="#pl-body" hx-swap="outerHTML"
                   title="{{ _('Wieder abgleichen') if not p.enabled else _('Nicht mehr abgleichen, Dateien bleiben') }}">{{ icon('play' if not p.enabled else 'stop', 14) }}{{ _('Fortsetzen') if not p.enabled else _('Pausieren') }}</button>
           <button class="btn small quiet" hx-post="/playlists/{{ p.id }}/delete" hx-target="#pl-body" hx-swap="outerHTML"
-                  hx-confirm="{{ _('Playlist „{0}“ entfernen? Alle {1} Dateien kommen für 14 Tage in den Papierkorb, die Playlist verschwindet aus Navidrome.', p.name, p.n_ok or 0) }}"
+                  hx-confirm="{{ _('Playlist „{0}“ entfernen? Alle {1} Dateien kommen für 14 Tage in den Papierkorb, die Playlist verschwindet auch im Musik-Server.', p.name, p.n_ok or 0) }}"
                   title="{{ _('Entfernen (Dateien 14 Tage im Papierkorb)') }}">{{ icon('trash', 14) }}{{ _("Entfernen") }}</button>
         </div>
       </div></li>
@@ -34,7 +34,7 @@
   </div>
 
   <div class="card">
-    <div class="card-head"><h2>{{ _("Playlist hinzufügen") }}</h2>{{ info(_('SoundCloud: Likes (…/likes) oder ein Set. YouTube: Playlist-Link (…list=…). Geladen wird nur die oberste Ebene; gelikte Sets in den Likes werden übersprungen. Der Name wird Ordner unter Playlists/ und Playlist in Navidrome.')) }}</div>
+    <div class="card-head"><h2>{{ _("Playlist hinzufügen") }}</h2>{{ info(_('SoundCloud: Likes (…/likes) oder ein Set. YouTube: Playlist-Link (…list=…). Geladen wird nur die oberste Ebene; gelikte Sets in den Likes werden übersprungen. Der Name wird Ordner unter Playlists/ und Playlist im Musik-Server.')) }}</div>
     <form class="fields" hx-post="/playlists" hx-target="#pl-body" hx-swap="outerHTML">
       <div class="fld"><label for="np-name">{{ _("Name") }}</label><input id="np-name" name="name" required maxlength="60" placeholder="{{ _('z. B. Techno') }}"></div>
       <div class="fld grow"><label for="np-url">{{ _("Link") }}</label><input id="np-url" name="url" type="url" required placeholder="{{ _('https://soundcloud.com/…/likes') }}"></div>

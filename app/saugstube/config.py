@@ -23,6 +23,9 @@ def _password_hash_from_env() -> str:
     return _env("SAUGSTUBE_PASSWORD_HASH")
 
 
+LEGACY_ALBUMS = "Saugstube-Alben"   # folder name before 0.17
+
+
 @dataclass
 class Settings:
     tz: str = field(default_factory=lambda: _env("TZ", "UTC"))
@@ -36,7 +39,8 @@ class Settings:
     music_dir: Path = field(default_factory=lambda: Path(_env("MUSIC_DIR", "/media/music")))
     # Subfolders of MUSIC_DIR (playlists and whole albums from Usenet).
     playlists_name: str = field(default_factory=lambda: _env("PLAYLISTS_DIR_NAME", "Playlists"))
-    albums_name: str = field(default_factory=lambda: _env("ALBUMS_DIR_NAME", "Saugstube-Alben"))
+    # Empty = "Albums"; installations from before 0.17 keep their existing "Saugstube-Alben" folder (see albums_dir).
+    albums_name_env: str = field(default_factory=lambda: _env("ALBUMS_DIR_NAME"))
     sync_limit: int = field(default_factory=lambda: int(_env("SYNC_LIMIT", "0") or 0))   # max. Downloads je Playlist und Lauf, 0 = alle
     sync_interval: int = field(default_factory=lambda: int(_env("SYNC_INTERVAL", "21600")))
     fallback_retry_days: float = field(default_factory=lambda: float(_env("FALLBACK_RETRY_DAYS", "7")))
@@ -57,6 +61,9 @@ class Settings:
     password_hash: str = field(default_factory=_password_hash_from_env)
     # Only for setups where something else guards the UI (e.g. an auth proxy): AUTH_DISABLED=true turns the login off
     auth_disabled: bool = field(default_factory=lambda: _env("AUTH_DISABLED").lower() in ("1", "true", "yes"))
+    # Forward auth (Authelia, Authentik, oauth2-proxy): header with the signed-in user, e.g. Remote-User. Only honoured on requests
+    # from TRUSTED_PROXIES (the header is stripped from everybody else); a request with it needs no Saugstube password.
+    auth_header: str = field(default_factory=lambda: _env("AUTH_HEADER"))
     # Language of the UI when the browser expresses no preference, and of messages written by background jobs (en | de)
     language: str = field(default_factory=lambda: _env("LANGUAGE", "en"))
     # Token fuer /api/status (Watchdog: Zustand abfragen, nur lesend). Leer = Schnittstelle aus.
@@ -68,9 +75,17 @@ class Settings:
     sabnzbd_url: str = field(default_factory=lambda: _env("SABNZBD_URL", "http://sabnzbd:8080"))
     sabnzbd_api_key: str = field(default_factory=lambda: _env("SABNZBD_API_KEY"))
     sabnzbd_category: str = field(default_factory=lambda: _env("SABNZBD_CATEGORY", "saugstube"))
+    # Like "Remote Path Mappings" in Radarr: SABnzbd's path prefix and the same folder inside this container, e.g.
+    # SABNZBD_PATH_MAP=/downloads:/media/downloads (several pairs comma separated). Empty = SABnzbd sees the same paths.
+    sabnzbd_path_map: str = field(default_factory=lambda: _env("SABNZBD_PATH_MAP"))
     navidrome_url: str = field(default_factory=lambda: _env("NAVIDROME_URL", "http://navidrome:4533"))
     navidrome_user: str = field(default_factory=lambda: _env("NAVIDROME_USER"))
     navidrome_password: str = field(default_factory=lambda: _env("NAVIDROME_PASSWORD"))
+    # Music server that gets a library scan after changes: navidrome | jellyfin | plex | none; empty = the first one configured
+    # (Navidrome, then Jellyfin, then Plex). Navidrome additionally gets stars/ratings carried over and stale playlists removed.
+    music_server_env: str = field(default_factory=lambda: _env("MUSIC_SERVER").lower())
+    plex_url: str = field(default_factory=lambda: _env("PLEX_URL", "http://plex:32400"))
+    plex_token: str = field(default_factory=lambda: _env("PLEX_TOKEN"))
     # Movies and shows
     radarr_url: str = field(default_factory=lambda: _env("RADARR_URL", "http://radarr:7878"))
     radarr_api_key: str = field(default_factory=lambda: _env("RADARR_API_KEY"))
@@ -91,12 +106,48 @@ class Settings:
     deezer_chart: str = field(default_factory=lambda: _env("DEEZER_CHART"))
     # Tag fuer Downloads ueber AltMount (Usenet-Streaming): Radarr/Sonarr leiten Eintraege mit diesem Tag an AltMount
     stream_tag: str = field(default_factory=lambda: _env("STREAM_TAG", "stream"))
+    # Once a day: is there a newer release on GitHub? (hint on the System page)
+    update_check: bool = field(default_factory=lambda: _env("UPDATE_CHECK", "true").lower() not in ("0", "false", "no", "off"))
+    # Demo mode: sample data, fake services, nothing is downloaded or changed (try it out, README screenshots). See demo.py.
+    demo: bool = field(default_factory=lambda: _env("DEMO").lower() in ("1", "true", "yes"))
     # Tests: keine Hintergrundaufgaben (yt-dlp-Installation, Scheduler) beim Start der App
     background: bool = field(default_factory=lambda: _env("SAUGSTUBE_BACKGROUND", "1") != "0")
+
+    def path_map(self) -> list[tuple[str, str]]:
+        """(SABnzbd prefix, local prefix), longest prefix first. "remote:local"; split at the last colon so a Windows path
+        like C:\\Downloads works as remote."""
+        pairs = []
+        for item in self.sabnzbd_path_map.split(","):
+            remote, sep, local = item.strip().rpartition(":")
+            if sep and remote.strip() and local.strip():
+                pairs.append((remote.strip().rstrip("/\\"), local.strip().rstrip("/") or "/"))
+        return sorted(pairs, key=lambda p: len(p[0]), reverse=True)
+
+    def sab_path(self, path: str) -> str:
+        """A path reported by SABnzbd as seen inside this container (SABNZBD_PATH_MAP)."""
+        for remote, local in self.path_map():
+            if path == remote or path.startswith(remote + "/") or path.startswith(remote + "\\"):
+                rest = path[len(remote):].replace("\\", "/")
+                return (local.rstrip("/") + rest) or "/"
+        return path
 
     @property
     def playlists_dir(self) -> Path:
         return self.music_dir / self.playlists_name
+
+    def __post_init__(self) -> None:
+        if self.demo:   # demo data lives apart from real data: DATA_DIR/demo (opened at import time by the scheduler)
+            base = self.data_dir / "demo"
+            base.mkdir(parents=True, exist_ok=True)
+            self.data_dir, self.db_path = base, str(base / "demo.db")
+            self.media_dir, self.music_dir = base / "media", base / "media" / "music"
+            self.albums_name_env, self.sabnzbd_path_map = "", ""
+
+    @property
+    def albums_name(self) -> str:
+        if self.albums_name_env:
+            return self.albums_name_env
+        return LEGACY_ALBUMS if (self.music_dir / LEGACY_ALBUMS).is_dir() else "Albums"
 
     @property
     def albums_dir(self) -> Path:
@@ -108,8 +159,10 @@ class Settings:
 
     @property
     def trash_dir(self) -> Path:
-        """Versteckter Ordner im selben Mount (mv statt Kopie); Navidrome uebergeht Ordner mit Punkt (2026-11-07 mit 0.64.2 geprueft)."""
-        return self.playlists_dir / ".papierkorb"
+        """Hidden folder on the same mount (mv instead of copy); music servers skip dot folders (plus a .ndignore inside).
+        ".trash" since 0.17; an existing ".papierkorb" from older installations stays in use."""
+        legacy = self.playlists_dir / ".papierkorb"
+        return legacy if legacy.is_dir() else self.playlists_dir / ".trash"
 
     @property
     def cookies_file(self) -> Path:
@@ -124,12 +177,36 @@ class Settings:
         """Login is on but no password is set yet: every page shows the setup hint instead."""
         return bool(self.username and self.password_hash)
 
+    @property
+    def forward_auth(self) -> bool:
+        """AUTH_HEADER only counts behind a trusted proxy; without TRUSTED_PROXIES anybody could send the header."""
+        return bool(self.auth_header and self.trusted_proxies)
+
+    @property
+    def music_server(self) -> str:
+        """navidrome | jellyfin | plex | "" (none)."""
+        if self.music_server_env in ("navidrome", "jellyfin", "plex"):
+            return self.music_server_env
+        if self.music_server_env in ("none", "off", "false"):
+            return ""
+        if self.navidrome_user and self.navidrome_password:
+            return "navidrome"
+        if self.jellyfin_api_key:
+            return "jellyfin"
+        if self.plex_token:
+            return "plex"
+        return ""
+
     def connections(self) -> list[dict]:
-        """Welche Anbindungen eingerichtet sind (fuer die Uebersicht; nur ob, nie Werte)."""
+        """Welche Anbindungen eingerichtet sind (fuer die Uebersicht; nur ob, nie Werte).
+        Navidrome and Plex only show up when they are the music server (or, for Navidrome, when none is chosen yet)."""
+        server = self.music_server
         return [
             {"name": "Prowlarr", "ok": bool(self.prowlarr_api_key), "need": "PROWLARR_API_KEY"},
             {"name": "SABnzbd", "ok": bool(self.sabnzbd_api_key), "need": "SABNZBD_API_KEY"},
-            {"name": "Navidrome", "ok": bool(self.navidrome_user and self.navidrome_password), "need": "NAVIDROME_USER/NAVIDROME_PASSWORD"},
+            *([{"name": "Navidrome", "ok": bool(self.navidrome_user and self.navidrome_password), "need": "NAVIDROME_USER/NAVIDROME_PASSWORD"}]
+              if server in ("navidrome", "") and self.music_server_env not in ("none", "off", "false") else []),
+            *([{"name": "Plex", "ok": bool(self.plex_token), "need": "PLEX_TOKEN"}] if server == "plex" else []),
             {"name": "Radarr", "ok": bool(self.radarr_api_key), "need": "RADARR_API_KEY"},
             {"name": "Sonarr", "ok": bool(self.sonarr_api_key), "need": "SONARR_API_KEY"},
             {"name": "Jellyfin", "ok": bool(self.jellyfin_api_key), "need": "JELLYFIN_API_KEY"},

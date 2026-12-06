@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>saugstube</Name>
+  <Repository>ghcr.io/don-wombat/saugstube:latest</Repository>
+  <Registry>https://github.com/Don-Wombat/saugstube/pkgs/container/saugstube</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Don-Wombat/saugstube/issues</Support>
+  <Project>https://github.com/Don-Wombat/saugstube</Project>
+  <Overview>Keeps SoundCloud and YouTube playlists in sync with your music library, finds better versions of the tracks on Usenet (Prowlarr + SABnzbd) and replaces them only after you approved, and lets you discover and add movies and shows for Radarr and Sonarr. English and German UI. After the first start open System › Setup: it checks every service and tells you what to change.</Overview>
+  <Category>MediaApp:Music Downloaders:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Don-Wombat/saugstube/main/deploy/unraid/saugstube.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Don-Wombat/saugstube/main/app/saugstube/static/icon-512.png</Icon>
+  <ExtraParams>--user 99:100 --security-opt no-new-privileges:true --cap-drop ALL</ExtraParams>
+  <PostArgs/>
+  <Requires>The same media share that SABnzbd downloads into. Services are reached by IP:port (bridge) or by container name on a custom network.</Requires>
+  <Config Name="Web UI" Target="8080" Default="8080" Mode="tcp" Description="Port of the web interface" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="App data" Target="/data" Default="/mnt/user/appdata/saugstube" Mode="rw" Description="Database, yt-dlp, previews" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/saugstube</Config>
+  <Config Name="Media" Target="/media" Default="/mnt/user/data/media" Mode="rw" Description="Media share; the music library is MUSIC_DIR inside it. Use the same share SABnzbd downloads into." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data/media</Config>
+  <Config Name="Username" Target="SAUGSTUBE_USERNAME" Default="admin" Mode="" Description="Login name" Type="Variable" Display="always" Required="true" Mask="false">admin</Config>
+  <Config Name="Password" Target="SAUGSTUBE_PASSWORD" Default="" Mode="" Description="Long password (12+ characters) for the web login" Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Language" Target="LANGUAGE" Default="en|de" Mode="" Description="Default UI language" Type="Variable" Display="always" Required="false" Mask="false">en</Config>
+  <Config Name="Music folder" Target="MUSIC_DIR" Default="/media/music" Mode="" Description="Music library inside the container" Type="Variable" Display="always" Required="true" Mask="false">/media/music</Config>
+  <Config Name="Prowlarr URL" Target="PROWLARR_URL" Default="http://192.168.1.10:9696" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Prowlarr API key" Target="PROWLARR_API_KEY" Default="" Mode="" Description="Settings › General" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="SABnzbd URL" Target="SABNZBD_URL" Default="http://192.168.1.10:8080" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="SABnzbd API key" Target="SABNZBD_API_KEY" Default="" Mode="" Description="Config › General" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="SABnzbd category" Target="SABNZBD_CATEGORY" Default="saugstube" Mode="" Description="Create it in SABnzbd, folder inside the media share" Type="Variable" Display="always" Required="false" Mask="false">saugstube</Config>
+  <Config Name="SABnzbd path mapping" Target="SABNZBD_PATH_MAP" Default="" Mode="" Description="Only if SABnzbd sees the media share under another path, e.g. /data:/media (System › Setup suggests it)" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Music server" Target="MUSIC_SERVER" Default="|navidrome|jellyfin|plex|none" Mode="" Description="Gets a library scan after changes; empty = first one configured" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Navidrome URL" Target="NAVIDROME_URL" Default="http://192.168.1.10:4533" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Navidrome admin user" Target="NAVIDROME_USER" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Navidrome password" Target="NAVIDROME_PASSWORD" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Plex URL" Target="PLEX_URL" Default="http://192.168.1.10:32400" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Plex token" Target="PLEX_TOKEN" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Radarr URL" Target="RADARR_URL" Default="http://192.168.1.10:7878" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Radarr API key" Target="RADARR_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Sonarr URL" Target="SONARR_URL" Default="http://192.168.1.10:8989" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Sonarr API key" Target="SONARR_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Jellyfin URL" Target="JELLYFIN_URL" Default="http://192.168.1.10:8096" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Jellyfin API key" Target="JELLYFIN_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="TMDB token" Target="TMDB_TOKEN" Default="" Mode="" Description="API Read Access Token from themoviedb.org (free), for Discover" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Trusted proxies" Target="TRUSTED_PROXIES" Default="" Mode="" Description="Reverse proxy name/IP; then only it may connect" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Time zone" Target="TZ" Default="Europe/Berlin" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Berlin</Config>
+</Container>

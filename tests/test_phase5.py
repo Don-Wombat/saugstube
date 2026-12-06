@@ -15,7 +15,7 @@ def lib(tmp_path, monkeypatch):
 
     async def nothing():
         return None
-    monkeypatch.setattr(sync, "refresh_navidrome", nothing)
+    monkeypatch.setattr(sync, "refresh_music_server", nothing)
     return tmp_path / "music"
 
 
@@ -82,7 +82,7 @@ async def test_delete_duplicate(lib):
     make_flac(lib / f)
     t1 = db.ex("""INSERT INTO tracks(playlist_id,source,source_id,status,file,title,artist,added,updated)
                   VALUES(?,'soundcloud','dd1','ok',?,'B','A',?,?)""", (pid, f, db.now_iso(), db.now_iso()))
-    shared = "Saugstube-Alben/X/Y/01 - B.flac"
+    shared = "Albums/X/Y/01 - B.flac"
     make_flac(lib / shared)
     t2 = db.ex("INSERT INTO tracks(playlist_id,source,source_id,status,file,lokal,added,updated) VALUES(?,'usenet','u:1','ok',?,1,?,?)", (pid, shared, db.now_iso(), db.now_iso()))
     t3 = db.ex("INSERT INTO tracks(playlist_id,source,source_id,status,file,lokal,added,updated) VALUES(?,'usenet','u:2','ok',?,1,?,?)", (pid, shared, db.now_iso(), db.now_iso()))

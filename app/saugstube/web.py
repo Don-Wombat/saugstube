@@ -93,7 +93,8 @@ SECTIONS = [   # Entdecken ist Startseite und steht vorn, die Uebersicht liegt u
     ("/video", "film", "Filme & Serien", []),
     ("/usenet", "arrow-down", "Usenet", []),
     ("/uebersicht", "system", "System", [("/uebersicht", "dashboard", "Übersicht"), ("/system", "system", "Aufgaben"),
-                                         ("/stats", "flask", "Statistik"), ("/logs", "log", "Logs")]),
+                                         ("/stats", "flask", "Statistik"), ("/logs", "log", "Logs"),
+                                         ("/einrichtung", "tools", "Einrichtung")]),
 ]
 
 

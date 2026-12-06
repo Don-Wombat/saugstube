@@ -1,0 +1,103 @@
+name: release
+
+# Tag v<VERSION> (e.g. v0.17.0) -> tests, image for linux/amd64 + linux/arm64 on ghcr.io, GitHub release with notes from CHANGELOG.md
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/don-wombat/saugstube
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tag matches app/saugstube/VERSION
+        run: test "${GITHUB_REF_NAME#v}" = "$(cat app/saugstube/VERSION)"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libchromaprint-tools
+      - name: Tests
+        run: ./test.sh
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build for the scan (amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: app
+          load: true
+          tags: saugstube:scan
+      - name: Vulnerability scan (fails on fixable critical issues)
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1
+          image --severity CRITICAL --ignore-unfixed --exit-code 1 --no-progress saugstube:scan
+      - name: Demo smoke test
+        run: |
+          docker run -d --name demo -p 8080:8080 -e DEMO=true saugstube:scan
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8080/healthz && break; sleep 2; done
+          curl -fs http://127.0.0.1:8080/upgrades | grep -q "Velvet\|Lumen\|Fern\|Kite\|Nova"
+          docker rm -f demo
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=Saugstube
+            org.opencontainers.image.description=Playlist sync, Usenet upgrades and discovery for *arr homelabs
+            org.opencontainers.image.licenses=MIT
+      - id: push
+        name: Build and push (amd64 + arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: app
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          sbom: true
+          provenance: mode=max
+
+  release:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Notes from CHANGELOG.md
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+          printf '\n**Image:** `%s:%s` (linux/amd64, linux/arm64)\n' "$IMAGE" "$v" >> notes.md
+          test -s notes.md
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "Saugstube ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

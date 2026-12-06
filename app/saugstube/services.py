@@ -27,7 +27,8 @@ class Navidrome:
 
     @property
     def configured(self) -> bool:
-        return bool(self.user and self.password)
+        """Credentials set and Navidrome not switched off by MUSIC_SERVER (jellyfin, plex, none)."""
+        return bool(self.user and self.password) and settings.music_server_env in ("", "navidrome")
 
     def _params(self, **extra) -> dict:
         salt = secrets.token_hex(6)
@@ -323,6 +324,14 @@ async def _check_tmdb() -> str:
         raise ServiceError(str(e)) from None
 
 
+async def _check_plex() -> str:
+    from . import plex
+    try:
+        return f"Plex {await plex.version()}"
+    except plex.PlexError as e:
+        raise ServiceError(str(e)) from None
+
+
 async def _check_container_logs() -> str:
     from . import logs
     if not settings.watchdog_logs_token:
@@ -336,12 +345,18 @@ async def _check_container_logs() -> str:
 
 CHECKS = {"Navidrome": _check_navidrome, "Prowlarr": _check_prowlarr, "SABnzbd": _check_sabnzbd,
           "Radarr": lambda: _check_arr("movie"), "Sonarr": lambda: _check_arr("series"), "Jellyfin": _check_jellyfin,
-          "TMDB": _check_tmdb, "Container-Logs": _check_container_logs}
+          "TMDB": _check_tmdb, "Container-Logs": _check_container_logs, "Plex": _check_plex}
+
+
+def _checks() -> dict:
+    """Only what the connection list shows (Navidrome/Plex depend on MUSIC_SERVER)."""
+    shown = {c["name"] for c in settings.connections()}
+    return {n: f for n, f in CHECKS.items() if n in shown}
 
 
 async def check_all() -> dict:
     result = {}
-    for name, fn in CHECKS.items():
+    for name, fn in _checks().items():
         try:
             result[name] = {"ok": True, "detail": await fn()}
         except (httpx.HTTPError, ServiceError, ValueError, KeyError) as e:

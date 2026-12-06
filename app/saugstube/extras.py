@@ -41,7 +41,7 @@ async def restore(trash_id: int) -> str:
             db.ex("UPDATE tracks SET file=?, status='ok', lokal=1, updated=? WHERE id=?", (orig, db.now_iso(), t["id"]))
             await asyncio.to_thread(sync._write_m3u, t["playlist_id"], t["pl"])
     db.event("papierkorb", f"Wiederhergestellt: {orig}")
-    asyncio.get_running_loop().create_task(sync.refresh_navidrome())
+    asyncio.get_running_loop().create_task(sync.refresh_music_server())
     return orig
 
 

@@ -90,7 +90,7 @@ def _safe_storage(path: str) -> Path:
     p = Path(path).resolve()
     media = settings.media_dir.resolve()
     if not str(p).startswith(str(media) + "/") or len(p.relative_to(media).parts) < 2:
-        raise DownloadError(tr("Download-Pfad {0} liegt nicht unter {1} (Mount prüfen)", path, settings.media_dir))
+        raise DownloadError(tr("Download-Pfad {0} liegt nicht unter {1} (Mount oder SABNZBD_PATH_MAP prüfen)", path, settings.media_dir))
     if not p.exists():
         raise DownloadError(tr("Download-Pfad {0} nicht gefunden", path))
     return p
@@ -167,7 +167,7 @@ async def _complete(d: dict, storage_path: str) -> None:
         _set(d["id"], status="done", message=msg, finished=db.now_iso())
         db.event("download", msg)
         if d["kind"] == "add":
-            await sync.refresh_navidrome()
+            await sync.refresh_music_server()
     except (DownloadError, albums.ImportError_, OSError) as e:
         _set(d["id"], status="failed", message=str(e)[:300], finished=db.now_iso())
         db.event("download", f"Import fehlgeschlagen: {d['title']}: {e}", "warn")
@@ -194,7 +194,7 @@ async def poll(ctx: scheduler.Ctx) -> str:
             pct = float(q.get("percentage") or 0) / 100
             _set(d["id"], status="downloading", progress=pct, message=tr("{0} · noch {1}", q.get('status', ''), q.get('timeleft', '?')))
         elif h and h.get("status") == "Completed":
-            await _complete(d, h.get("storage") or "")
+            await _complete(d, settings.sab_path(h.get("storage") or ""))
         elif h and h.get("status") == "Failed":
             _set(d["id"], status="failed", message=_fail_text(h.get("fail_message")), finished=db.now_iso())
             db.event("download", f"SABnzbd: {d['title']}: {_fail_text(h.get('fail_message'))}", "warn")

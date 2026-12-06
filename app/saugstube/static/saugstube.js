@@ -778,3 +778,18 @@ document.addEventListener("click", (e) => {
     document.querySelectorAll('.dcard[data-key="' + CSS.escape(d.key || "") + '"]').forEach((c) => c.classList.toggle("gone", !!d.on));
   });
 })();
+
+// Demo mode: changes answer 409 with X-Saug-Demo; a short note at the bottom says why nothing happened (fixed, moves nothing)
+(function () {
+  "use strict";
+  let box = null, timer = null;
+  document.addEventListener("htmx:responseError", (e) => {
+    const xhr = e.detail && e.detail.xhr;
+    if (!xhr || !xhr.getResponseHeader("X-Saug-Demo")) return;
+    if (!box) { box = document.createElement("div"); box.className = "demo-toast"; box.setAttribute("role", "status"); document.body.appendChild(box); }
+    box.textContent = T("Demo: Änderungen sind abgeschaltet.");
+    box.classList.add("on");
+    clearTimeout(timer);
+    timer = setTimeout(() => box.classList.remove("on"), 3500);
+  });
+})();

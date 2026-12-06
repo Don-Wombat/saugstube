@@ -18,6 +18,7 @@
   <div class="card">
     <div class="card-head"><h2>{{ _("Werkzeuge") }}</h2></div>
     <ul class="list">
+      <li id="tool-saugstube"><div class="grow"><div class="title">Saugstube</div><div class="detail muted">{{ app_version }}{% if update %} · {{ state('warn', 'warn', _('Version {0} verfügbar', update.version)) }} <a href="{{ update.url }}" target="_blank" rel="noopener">{{ _("Änderungen") }}</a>{% endif %}</div></div></li>
       <li><div class="grow"><div class="title">{{ _("yt-dlp") }}</div><div class="detail muted">{{ _("{0} · venv {1}, täglich aktualisiert", ytdlp or _('wird installiert'), settings.venv_dir) }}</div></div></li>
       {% for t in image_tools %}<li><div class="grow"><div class="title">{{ t.name }}</div><div class="detail muted">{% if t.ok %}{{ t.version }}{% else %}{{ state('error', 'error', _('fehlt')) }}{% endif %}</div></div></li>{% endfor %}
     </ul>

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}{{ _("Einrichtung · Saugstube") }}{% endblock %}
+{% block content %}
+<h1 class="tight">{{ _("Einrichtung") }}</h1>
+<p class="muted setup-intro">{{ _("Prüft jeden Dienst, die Ordner und die Anmeldung so, wie Saugstube sie gerade sieht. Bei einem Problem stehen die Ursache und die passende Zeile für die .env daneben; nach einer Änderung an der .env den Container neu starten.") }}</p>
+<div id="setup-report" hx-get="/_einrichtung" hx-trigger="load" hx-swap="outerHTML">
+  <div class="setup-bar"><span class="status wait">{{ icon('wait', 14) }}{{ _("Prüfe Dienste …") }}</span></div>
+</div>
+{% endblock %}

@@ -10,6 +10,8 @@ Rules (plain ASGI middleware, outermost, for HTTP and WebSocket):
   - Otherwise, with TRUSTED_PROXIES set: X-Forwarded-* headers are dropped; only DIRECT_OK (Docker healthcheck, token API) and
     localhost pass. Everything else: 403.
   - TRUSTED_PROXIES=* trusts everyone (only as an escape hatch).
+  - AUTH_HEADER (forward auth, e.g. Remote-User) is kept only on requests from a trusted proxy and dropped from all others;
+    scope["saug.proxied"] tells the login check that the request came through the proxy.
 """
 import asyncio
 import ipaddress
@@ -40,8 +42,9 @@ def _loopback(peer: str) -> bool:
 
 
 class TrustedProxy:
-    def __init__(self, app, trusted: str = "") -> None:
+    def __init__(self, app, trusted: str = "", auth_header: str = "") -> None:
         self.app = app
+        self.drop = _FORWARDED | ({auth_header.strip().lower().encode("latin-1")} if auth_header.strip() else set())
         entries = [e.strip() for e in (trusted or "").split(",") if e.strip()]
         self.direct = not entries   # no proxy configured: accept direct clients, trust no forwarded headers
         self.any = "*" in entries
@@ -89,6 +92,7 @@ class TrustedProxy:
         headers = scope.get("headers") or []
         if not _loopback(peer) and await self.trusted(peer):   # localhost (Healthcheck) loest keine Namen auf, darf aber direkt
             scope = dict(scope)
+            scope["saug.proxied"] = True
             xff = next((v.decode("latin-1") for k, v in headers if k == b"x-forwarded-for"), "")
             last = xff.split(",")[-1].strip()
             if last:
@@ -97,7 +101,7 @@ class TrustedProxy:
             if proto in ("http", "https"):
                 scope["scheme"] = proto if scope["type"] == "http" else {"http": "ws", "https": "wss"}[proto]
             return await self.app(scope, receive, send)
-        scope = dict(scope, headers=[(k, v) for k, v in headers if k not in _FORWARDED])
+        scope = dict(scope, headers=[(k, v) for k, v in headers if k not in self.drop])
         if self.direct or _loopback(peer) or _direct_ok(scope.get("path", "")):
             return await self.app(scope, receive, send)
         now = time.monotonic()

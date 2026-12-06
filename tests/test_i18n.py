@@ -84,7 +84,7 @@ def test_tr_language(lang):
 
 
 PAGES = ["/entdecken", "/entdecken/filme", "/entdecken/serien", "/entdecken/musik", "/songs", "/add", "/upgrades", "/playlists",
-         "/video", "/usenet", "/uebersicht", "/system", "/stats", "/logs", "/_jobs", "/_downloads", "/_usenet/downloads"]
+         "/video", "/usenet", "/uebersicht", "/system", "/stats", "/logs", "/einrichtung", "/_einrichtung", "/_jobs", "/_downloads", "/_usenet/downloads"]
 
 
 @pytest.mark.parametrize("lang", ["de", "en"])

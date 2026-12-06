@@ -87,7 +87,7 @@ async def test_takeover_from_staging(env, quiet_checks, monkeypatch):  # noqa: F
     # Ersetzen des zweiten: importiert das Album, raeumt das Staging
     await upgrades.replace(ub["id"])
     t = db.one("SELECT * FROM tracks WHERE id=?", (b,))
-    assert t["file"].startswith("Saugstube-Alben/Mitnahme Band/Gemeinsam") and "Zweites" in t["file"] and not src.exists()
+    assert t["file"].startswith("Albums/Mitnahme Band/Gemeinsam") and "Zweites" in t["file"] and not src.exists()
 
 
 async def test_sibling_follows_import(env, quiet_checks, monkeypatch):  # noqa: F811
@@ -101,7 +101,7 @@ async def test_sibling_follows_import(env, quiet_checks, monkeypatch):  # noqa: 
     ub = _open(b)
     await upgrades.replace(uid)
     ub = db.one("SELECT * FROM upgrades WHERE id=?", (ub["id"],))
-    assert ub["status"] == "ready" and ub["staged"] is None and "/Saugstube-Alben/" in ub["file"] and not src.exists()
+    assert ub["status"] == "ready" and ub["staged"] is None and "/Albums/" in ub["file"] and not src.exists()
     await upgrades.replace(ub["id"])
     assert "Lied Zwei" in db.one("SELECT file FROM tracks WHERE id=?", (b,))["file"]
 
@@ -113,7 +113,7 @@ async def test_scan_uses_existing_album_without_search(env, quiet_checks, monkey
     album = settings.albums_dir / ARTIST / "Bibliothek (2019)"
     tagged_flac(album / "01 - Schon Da.flac", "Schon Da", 1, artist=ARTIST, album="Bibliothek", seconds=190)
     db.ex("INSERT OR IGNORE INTO albums(path,artist,album,year,files,fmt,added) VALUES(?,?,?,?,1,'FLAC',?)",
-          (f"Saugstube-Alben/{ARTIST}/Bibliothek (2019)", ARTIST, "Bibliothek", "2019", db.now_iso()))
+          (f"Albums/{ARTIST}/Bibliothek (2019)", ARTIST, "Bibliothek", "2019", db.now_iso()))
     calls.pop("q", None)
     msg = await upgrades.scan(scheduler.Ctx("upgrade-scan"))
     assert "1 aus vorhandenen Alben" in msg and "q" not in calls   # keine Indexer-Abfrage
@@ -121,7 +121,7 @@ async def test_scan_uses_existing_album_without_search(env, quiet_checks, monkey
     assert u and u["staged"] is None and u["download_id"] is None and u["file"].endswith("01 - Schon Da.flac")
     await upgrades.replace(u["id"])
     t = db.one("SELECT * FROM tracks WHERE id=?", (tid,))
-    assert t["file"] == f"Saugstube-Alben/{ARTIST}/Bibliothek (2019)/01 - Schon Da.flac" and album.exists()
+    assert t["file"] == f"Albums/{ARTIST}/Bibliothek (2019)/01 - Schon Da.flac" and album.exists()
     # Abgelehnt/andere Aufnahme: derselbe Treffer wird nicht bei jedem Scan neu geprueft
     tid2 = _yt("Anders Klingend", "ms2", seconds=150)
     tagged_flac(album / "02 - Anders Klingend.flac", "Anders Klingend", 2, artist=ARTIST, album="Bibliothek", seconds=150)

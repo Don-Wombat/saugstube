@@ -1,0 +1,10 @@
+# Build the image from this repository instead of pulling it:
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  saugstube:
+    image: saugstube:local
+    build:
+      context: ./app
+      args:
+        UID: ${PUID:-1000}
+        GID: ${PGID:-1000}

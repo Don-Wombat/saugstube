@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import add, auth, i18n, usenet, catalog, db, discover, downloads, events, extra_pages, extras, pages, upgrade_pages, upgrades, video, logs, proxy, scheduler, services, sync, tools  # noqa: F401 - services/sync registrieren ihre Aufgaben
+from . import add, auth, demo, i18n, usenet, catalog, db, discover, downloads, events, extra_pages, extras, pages, upgrade_pages, upgrades, video, logs, proxy, scheduler, services, setup_page, sync, tools, updates  # noqa: F401 - services/sync registrieren ihre Aufgaben
 from .i18n import tr
 from .web import APP_VERSION, ASSET_VERSION, render, tpl
 from .config import settings
@@ -29,12 +29,18 @@ _image_tools: list[dict] = []
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if settings.demo:
+        demo.configure()
     db.conn()
     db.prune()
     upgrades.recover()
     downloads.recover()
+    if settings.auth_header and not settings.trusted_proxies:
+        log.warning("AUTH_HEADER is ignored: set TRUSTED_PROXIES to the proxy that sends it (anybody could fake the header otherwise).")
     if not settings.auth_enabled:
         log.warning("AUTH_DISABLED is set: the web UI has no login. Only do this behind an authenticating proxy.")
+    elif settings.forward_auth:
+        log.info("Forward auth: requests from %s with header %s need no password.", settings.trusted_proxies, settings.auth_header)
     elif not settings.auth_configured:
         log.warning("No SAUGSTUBE_PASSWORD or SAUGSTUBE_PASSWORD_HASH set: the web UI stays locked until you set one.")
     _image_tools[:] = await asyncio.to_thread(tools.image_tools)
@@ -42,6 +48,8 @@ async def lifespan(app: FastAPI):
         scheduler.start(_tasks)
         _tasks.append(asyncio.create_task(upgrades.drop_other_acts()))   # Altbestand an Karaoke/Cover-Vorschlaegen abraeumen
         _tasks.append(asyncio.create_task(upgrades.drop_low_fingerprint()))   # wartende Vorschlaege mit anderer Aufnahme
+    if settings.demo:
+        await demo.start()
     db.event("start", tr("Saugstube {0} gestartet", APP_VERSION))
     yield
     for t in _tasks:
@@ -63,6 +71,16 @@ async def same_origin_only(request: Request, call_next):
         host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
         if (site and site not in ("same-origin", "none")) or (origin and urlparse(origin).netloc != host):
             return PlainTextResponse(tr("Fremde Herkunft abgelehnt (CSRF-Schutz)"), status_code=403)
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def demo_guard(request: Request, call_next):
+    """Demo mode: look at everything, change nothing (HTTP 409; saugstube.js shows a hint)."""
+    if settings.demo and request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path not in demo.ALLOWED_POST:
+        return PlainTextResponse(tr("Demo: Änderungen sind abgeschaltet."), status_code=409, headers={"X-Saug-Demo": "1"})
+    if settings.demo and request.url.path.startswith("/entdecken/hoerprobe/"):
+        return PlainTextResponse(tr("Demo: Änderungen sind abgeschaltet."), status_code=404, headers={"X-Saug-Demo": "1"})
     return await call_next(request)
 
 
@@ -93,7 +111,16 @@ def _session_bind() -> str:
     return auth.session_key(settings.username, settings.password_hash)
 
 
+def forward_user(request: Request) -> str:
+    """User name from the forward-auth header (AUTH_HEADER), only for requests through the trusted proxy."""
+    if not settings.forward_auth or not request.scope.get("saug.proxied"):
+        return ""
+    return request.headers.get(settings.auth_header, "").strip()[:128]
+
+
 def _logged_in(request: Request) -> bool:
+    if forward_user(request):
+        return True
     if not settings.auth_configured:
         return False
     tok = request.cookies.get(SESSION_COOKIE)
@@ -220,6 +247,7 @@ app.include_router(discover.router)
 app.include_router(logs.router)
 app.include_router(usenet.router)
 app.include_router(events.router)
+app.include_router(setup_page.router)
 logs.install()
 
 
@@ -319,6 +347,7 @@ async def system_page(request: Request):
     conns = _connections()
     checked = (db.kv_get("connections") or {}).get("_checked")
     return render(request, "system.html", jobs=visible_jobs(), connections=conns, checked=checked, image_tools=_image_tools,
+                  update=updates.available(),
                   ytdlp=db.kv_get("ytdlp_version"), events=db.recent_events(50))
 
 
@@ -343,4 +372,4 @@ async def favicon():
     return RedirectResponse(f"/static/favicon.svg?v={ASSET_VERSION}", status_code=301)
 
 
-app.add_middleware(proxy.TrustedProxy, trusted=settings.trusted_proxies)
+app.add_middleware(proxy.TrustedProxy, trusted=settings.trusted_proxies, auth_header=settings.auth_header)

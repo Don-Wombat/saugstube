@@ -1,5 +1,5 @@
-# Saugstube: example stack. Copy .env.example to .env, adjust it, then:  docker compose up -d --build
-# The image is built from ./app (no registry image yet).
+# Saugstube. Put this file and .env (from .env.example) into one folder, adjust .env, then:  docker compose up -d
+# Image: ghcr.io/don-wombat/saugstube (linux/amd64, linux/arm64). Building from source instead: see compose.build.yaml.
 
 x-logging: &logging
   driver: json-file
@@ -9,12 +9,7 @@ x-logging: &logging
 
 services:
   saugstube:
-    build:
-      context: ./app
-      args:
-        UID: ${PUID:-1000}
-        GID: ${PGID:-1000}
-    image: saugstube:local
+    image: ghcr.io/don-wombat/saugstube:${SAUGSTUBE_VERSION:-latest}
     container_name: saugstube
     restart: unless-stopped
     env_file: .env
@@ -22,8 +17,8 @@ services:
     user: "${PUID:-1000}:${PGID:-1000}"
     volumes:
       - ./data:/data
-      # Same media folder as SABnzbd (and Radarr/Sonarr), mounted at the same path, so download paths from SABnzbd match.
-      # Navidrome should use <media>/music as its music folder.
+      # Same media folder as SABnzbd (and Radarr/Sonarr), ideally at the same path, so download paths from SABnzbd match.
+      # Different path in SABnzbd? Set SABNZBD_PATH_MAP. Navidrome/Jellyfin/Plex should use <media>/music as music folder.
       - ${MEDIA_PATH:-/srv/media}:/media
       - /etc/localtime:/etc/localtime:ro
     # Direct access on port 8080. Behind a reverse proxy remove "ports", join the proxy's network and set TRUSTED_PROXIES.
@@ -33,6 +28,8 @@ services:
       - arr
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4).status == 200 else 1)"]
       interval: 30s

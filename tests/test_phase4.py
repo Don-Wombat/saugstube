@@ -44,7 +44,7 @@ def env(tmp_path, monkeypatch):
 
     async def nothing():
         return None
-    monkeypatch.setattr(sync, "refresh_navidrome", nothing)
+    monkeypatch.setattr(sync, "refresh_music_server", nothing)
     monkeypatch.setattr(downloads.scheduler, "trigger", lambda n: True)
     calls = {"del": []}
 
@@ -111,11 +111,11 @@ async def test_scan_complete_replace(env, monkeypatch):
     monkeypatch.setattr(albums, "import_release", fake_import)
     await upgrades.replace(u["id"])
     t = db.one("SELECT * FROM tracks WHERE id=?", (tid,))
-    assert t["file"] == "Saugstube-Alben/Milky Chance/Sadnecessary (2014)/01 - Stolen Dance.opus" and t["via"] == "usenet"
+    assert t["file"] == "Albums/Milky Chance/Sadnecessary (2014)/01 - Stolen Dance.opus" and t["via"] == "usenet"
     assert not (settings.music_dir / "Playlists/UpPl/Milky Chance - Stolen Dance [sd1].opus").exists()
     m3u = (settings.playlists_dir / "UpPl.m3u").read_text()
-    assert "../Saugstube-Alben/Milky Chance/Sadnecessary (2014)/01 - Stolen Dance.opus" in m3u
-    # das ganze Album liegt fuer Navidrome unter Saugstube-Alben, in die Playlist kommt nur der verbesserte Titel
+    assert "../Albums/Milky Chance/Sadnecessary (2014)/01 - Stolen Dance.opus" in m3u
+    # das ganze Album liegt fuer Navidrome unter Albums, in die Playlist kommt nur der verbesserte Titel
     assert (settings.albums_dir / "Milky Chance/Sadnecessary (2014)/02 - Anderes.opus").exists() and "Anderes" not in m3u
     assert db.one("SELECT files FROM albums WHERE path LIKE '%Sadnecessary (2014)'")["files"] == 2
     assert db.one("SELECT status FROM upgrades WHERE id=?", (u["id"],))["status"] == "replaced" and not src.exists()

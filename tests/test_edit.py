@@ -14,7 +14,7 @@ def lib(tmp_path, monkeypatch):
 
     async def nothing():
         return None
-    monkeypatch.setattr(sync, "refresh_navidrome", nothing)
+    monkeypatch.setattr(sync, "refresh_music_server", nothing)
     return tmp_path / "music"
 
 
@@ -87,7 +87,7 @@ def test_edit_routes(logged_in, tmp_path, monkeypatch):
 
     async def nothing():
         return None
-    monkeypatch.setattr(sync, "refresh_navidrome", nothing)
+    monkeypatch.setattr(sync, "refresh_music_server", nothing)
     a = _pl("UiA")
     tid = _track(a, "UiA", "u1")
     r = logged_in.get(f"/tracks/{tid}/edit", headers={"HX-Request": "true"})

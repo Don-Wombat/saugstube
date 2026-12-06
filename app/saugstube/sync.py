@@ -220,8 +220,17 @@ async def cleanup_navidrome_playlists() -> None:
     db.kv_set("nsp_cleanup", [])
 
 
-async def refresh_navidrome() -> None:
-    """Nach Aenderungen: Scan anstossen, verwaiste Playlists loeschen. Fehler nur als Ereignis."""
+async def refresh_music_server() -> None:
+    """Nach Aenderungen: Scan im Musik-Server anstossen (MUSIC_SERVER), bei Navidrome verwaiste Playlists loeschen.
+    Fehler nur als Ereignis."""
+    server = settings.music_server
+    if server in ("jellyfin", "plex"):
+        from . import jellyfin, plex
+        try:
+            await (jellyfin.scan_music() if server == "jellyfin" else plex.scan_music())
+        except Exception as e:  # noqa: BLE001
+            db.event(server, tr("Scan nicht gestartet: {0}", e), "warn")
+        return
     if not services.navidrome.configured:
         return
     try:
@@ -240,7 +249,7 @@ async def run_sync(ctx: scheduler.Ctx, only: int | None = None) -> str:
     for i, pl in enumerate(pls):
         results.append(await sync_playlist(pl, ctx, (i / len(pls), 1 / len(pls))))
     if any(r["changed"] for r in results):
-        await refresh_navidrome()
+        await refresh_music_server()
     else:
         await cleanup_navidrome_playlists()
     parts = []

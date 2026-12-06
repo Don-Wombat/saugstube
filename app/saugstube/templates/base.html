@@ -19,6 +19,7 @@
 </head>
 <body id="top">
 <div class="zoomed">
+{% if settings.demo %}<div class="demo-bar" role="note">{{ _("Demo mit erfundenen Daten: nichts wird geladen oder geändert.") }} <a href="https://github.com/Don-Wombat/saugstube" target="_blank" rel="noopener">GitHub</a></div>{% endif %}
 {% if not bare %}
 <header class="top">
   <div class="top-inner">

@@ -142,13 +142,13 @@ def lib(tmp_path, monkeypatch):
 
     async def nothing():
         return None
-    monkeypatch.setattr(sync, "refresh_navidrome", nothing)
+    monkeypatch.setattr(sync, "refresh_music_server", nothing)
     return tmp_path / "music"
 
 
 def _album_track(name: str, sid: str, source: str = "soundcloud", status: str = "ok") -> tuple[int, int, str]:
     pid = db.ex("INSERT INTO playlists(name,url,created) VALUES(?,?,?)", (name, f"https://soundcloud.com/{name}/likes", db.now_iso()))
-    f = f"Saugstube-Alben/Band/Album {sid}/01 - Lied.flac"
+    f = f"Albums/Band/Album {sid}/01 - Lied.flac"
     make_flac(settings.music_dir / f)
     tid = db.ex("""INSERT INTO tracks(playlist_id,source,source_id,url,title,artist,status,file,format,via,position,added,updated,seen)
                    VALUES(?,?,?,?,'Lied','Band',?,?,'flac','usenet',0,?,?,'x')""",
@@ -181,7 +181,7 @@ async def test_move_keeps_album_file_in_place(lib):
     assert (lib / f).exists() and not (lib / "Playlists" / "RvD" / "01 - Lied.flac").exists()
     t = db.one("SELECT * FROM tracks WHERE id=?", (res["id"],))
     assert t["playlist_id"] == target and t["file"] == f
-    assert "../Saugstube-Alben/Band/Album rv3/01 - Lied.flac" in (lib / "Playlists" / "RvD.m3u").read_text()
+    assert "../Albums/Band/Album rv3/01 - Lied.flac" in (lib / "Playlists" / "RvD.m3u").read_text()
     assert mutagen.File(lib / f).tags.get("album") is None        # Album-Tag der Albumdatei bleibt unberuehrt
 
 

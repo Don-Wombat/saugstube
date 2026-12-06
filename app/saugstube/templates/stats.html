@@ -12,7 +12,7 @@
     {% for k, n in st.sources %}{{ bar(k, n, max_src) }}{% else %}{{ empty(_('Noch keine Titel.'), 'ok', True) }}{% endfor %}
   </div>
   <div class="card">
-    <div class="card-head"><h2>{{ _("Speicher") }}</h2>{{ info(_('Playlists aus der Datenbank (Dateigröße je Titel); ganze Alben unter Saugstube-Alben zählen dort nicht mit.')) }}</div>
+    <div class="card-head"><h2>{{ _("Speicher") }}</h2>{{ info(_('Playlists aus der Datenbank (Dateigröße je Titel); ganze Alben unter {0} zählen dort nicht mit.', settings.albums_name)) }}</div>
     {% for p in st.playlists %}{{ bar(p.name, p.bytes, max_bytes, p.bytes|gb ~ ' · ' ~ _('{0} Titel', p.n)) }}{% endfor %}
     {% if st.albums.n or st.downloads_failed %}<div class="facts" style="margin-top: 8px">
       {% if st.albums.n %}<span><b>{{ st.albums.n }}</b> {{ _("Alben") }}</span><span><b>{{ st.albums.files }}</b> {{ _("Albumtitel") }}</span>{% endif %}

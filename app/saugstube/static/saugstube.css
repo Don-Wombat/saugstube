@@ -389,3 +389,24 @@ tr.trash-done > td:not(.trash-act, .ti), tr.trash-done > td.ti > .t { opacity: .
 .top .lang-switch .btn { min-width: 0; }
 .login-lang { display: flex; justify-content: flex-end; margin-top: 10px; }
 .login-setup code { word-break: break-word; }
+
+/* === Einrichtung (System › Einrichtung) === */
+.setup-intro { max-width: 72ch; margin: 0 0 12px; }
+.setup-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: var(--gap); min-height: 30px; }
+.setup-bar .btn { margin-left: auto; }
+.setup-list .title .small { font-weight: 400; margin-left: 4px; }
+.setup-fix { margin-top: 3px; max-width: 70ch; }
+.setup-env { margin: 6px 0 0; padding: 6px 9px; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r);
+             font-size: 12px; white-space: pre-wrap; overflow-wrap: break-word; user-select: all; }
+
+/* === Demo mode === */
+.demo-bar { padding: 5px 16px; font-size: 13px; text-align: center; color: var(--text); background: color-mix(in srgb, var(--blue-ui) 22%, var(--bg));
+            border-bottom: 1px solid var(--line); }
+.demo-bar a { margin-left: 6px; }
+.demo-toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translate(-50%, 8px); z-index: 90;
+              padding: 8px 14px; font-size: 14px; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--r);
+              box-shadow: 0 6px 24px rgba(0, 0, 0, .45); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+.demo-toast.on { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 700px) { .demo-toast { bottom: calc(72px + env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .demo-toast { transition: none; } }
+.setup-list .status { white-space: normal; overflow-wrap: break-word; min-width: 0; }

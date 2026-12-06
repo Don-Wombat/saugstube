@@ -34,11 +34,11 @@ def test_retag_and_info(music):
 
 def test_m3u_relative_paths(music):
     tracks = [{"file": "Playlists/Techno/A - B [1].opus", "artist": "A", "title": "B", "duration": 200.4},
-              {"file": "Saugstube-Alben/K/Album (2020)/01 - C.opus", "artist": "K", "title": "C", "duration": None},
+              {"file": "Albums/K/Album (2020)/01 - C.opus", "artist": "K", "title": "C", "duration": None},
               {"file": None, "artist": "x", "title": "fehlt", "duration": 1}]
     text = library.m3u_text(tracks, music / "Playlists")
     assert text.splitlines() == ["#EXTM3U", "#EXTINF:200,A - B", "Techno/A - B [1].opus",
-                                 "#EXTINF:-1,K - C", "../Saugstube-Alben/K/Album (2020)/01 - C.opus"]
+                                 "#EXTINF:-1,K - C", "../Albums/K/Album (2020)/01 - C.opus"]
     assert library.write_m3u("Techno", tracks) is True
     assert library.write_m3u("Techno", tracks) is False   # unveraendert: nicht neu schreiben (Navidrome muss nichts tun)
     assert not list((music / "Playlists").glob(".*.tmp"))
@@ -47,8 +47,8 @@ def test_m3u_relative_paths(music):
 def test_trash_restore_purge(music):
     f = make_flac(music / "Playlists" / "Techno" / "Weg [w1].flac")
     dest = library.to_trash("Playlists/Techno/Weg [w1].flac", "Test")
-    assert not f.exists() and dest.startswith("Playlists/.papierkorb/")
-    assert (music / dest).exists() and (music / "Playlists" / ".papierkorb" / ".ndignore").exists()
+    assert not f.exists() and dest.startswith("Playlists/.trash/")
+    assert (music / dest).exists() and (music / "Playlists" / ".trash" / ".ndignore").exists()
     tid = db.one("SELECT id FROM trash WHERE trash_path=?", (dest,))["id"]
     assert library.restore(tid) == "Playlists/Techno/Weg [w1].flac" and f.exists()
     dest = library.to_trash("Playlists/Techno/Weg [w1].flac", "Test")

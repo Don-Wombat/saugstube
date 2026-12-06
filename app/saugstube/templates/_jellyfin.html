@@ -10,6 +10,6 @@
     <div class="progress" role="progressbar" aria-valuenow="{{ jf.pct }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ jf.pct }}%"></span></div>
     <div class="progress-meta"><span>{{ state('wait', 'wait', _('Scan läuft')) }}</span><span>{{ jf.pct }} %</span></div>
   {% elif jf %}
-    <div class="detail muted">{% if jf.last_end %}{{ _("letzter Scan {0} · {1}", jf.last_end|ago, {'Completed': 'fertig', 'Failed': 'fehlgeschlagen', 'Cancelled': 'abgebrochen'}.get(jf.last_status, jf.last_status or '')) }}{% else %}{{ _("noch kein Scan") }}{% endif %}</div>
+    <div class="detail muted">{% if jf.last_end %}{{ _("letzter Scan {0} · {1}", jf.last_end|ago, {'Completed': _('fertig'), 'Failed': _('fehlgeschlagen'), 'Cancelled': _('abgebrochen')}.get(jf.last_status, jf.last_status or '')) }}{% else %}{{ _("noch kein Scan") }}{% endif %}</div>
   {% endif %}
 </div>

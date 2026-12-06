@@ -1,0 +1,19 @@
+# Try Saugstube without any other service: made-up data, nothing is downloaded or changed.
+#   docker compose -f compose.demo.yaml up -d      then open http://localhost:8080
+# Optional: TMDB_TOKEN=<your token> docker compose -f compose.demo.yaml up -d   for real Discover shelves.
+services:
+  saugstube-demo:
+    image: ghcr.io/don-wombat/saugstube:latest
+    container_name: saugstube-demo
+    environment:
+      DEMO: "true"
+      LANGUAGE: en
+      TMDB_TOKEN: ${TMDB_TOKEN:-}
+    ports:
+      - "8080:8080"
+    tmpfs:
+      - /data:uid=1000,gid=1000
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

@@ -17,7 +17,7 @@ def lib(tmp_path, monkeypatch):
 
     async def nothing():
         return None
-    monkeypatch.setattr(sync, "refresh_navidrome", nothing)
+    monkeypatch.setattr(sync, "refresh_music_server", nothing)
     return tmp_path / "music"
 
 
@@ -69,7 +69,7 @@ async def test_rename_and_delete(lib):
     name, n = await manage.delete_playlist(pid)
     assert (name, n) == ("Neu", 1) and not (lib / "Playlists" / "Neu").exists() and not (lib / "Playlists" / "Neu.m3u").exists()
     assert db.one("SELECT 1 FROM playlists WHERE id=?", (pid,)) is None
-    assert any(p.name.endswith("[r1].flac") for p in (lib / "Playlists" / ".papierkorb").rglob("*.flac"))
+    assert any(p.name.endswith("[r1].flac") for p in (lib / "Playlists" / ".trash").rglob("*.flac"))
 
 
 async def test_busy_while_sync(lib):

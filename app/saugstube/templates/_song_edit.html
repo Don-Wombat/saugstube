@@ -10,7 +10,7 @@
         {% for p in playlists %}<option value="{{ p.id }}"{{ ' selected' if p.id == t.playlist_id }}>{{ p.name }}</option>{% endfor %}</select></div>
       <button class="btn small">{{ icon('ok', 14) }}{{ _("Speichern") }}</button>
       <button class="btn small quiet" type="button" hx-get="/tracks/{{ t.id }}/row" hx-target="#song-{{ t.id }}" hx-swap="outerHTML">{{ _("Abbrechen") }}</button>
-      <div class="small muted" style="flex: 1 1 100%">{{ _("Wird in die Datei geschrieben; Navidrome übernimmt es beim nächsten Scan (Wiedergabezahlen bleiben).") }}</div>
+      <div class="small muted" style="flex: 1 1 100%">{{ _("Wird in die Datei geschrieben; der Musik-Server übernimmt es beim nächsten Scan (Navidrome behält die Wiedergabezahlen).") }}</div>
     </form>
   </td>
 </tr>

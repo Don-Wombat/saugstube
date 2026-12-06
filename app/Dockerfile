@@ -14,7 +14,9 @@ COPY requirements.txt .
 RUN umask 0022 && pip install --no-cache-dir -r requirements.txt \
   && chmod -R a+rX /usr/local/lib/python3.13/site-packages
 COPY saugstube ./saugstube
-RUN chmod -R a+rX /app && find /app -name __pycache__ -prune -exec rm -rf {} +
+RUN chmod -R a+rX /app && find /app -name __pycache__ -prune -exec rm -rf {} + \
+  && mkdir -p /data && chown "$UID:$GID" /data
+VOLUME /data
 
 # yt-dlp is not part of the image: it lives in /data/venv and is updated at start and daily (saugstube/tools.py)
 USER ${UID}:${GID}

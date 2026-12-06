@@ -51,7 +51,7 @@ def check_playlist_url(url: str) -> str:
 
 def _after_change() -> None:
     """Navidrome im Hintergrund auffrischen (Scan, verwaiste Playlists), ohne die Antwort aufzuhalten."""
-    asyncio.get_running_loop().create_task(sync.refresh_navidrome())
+    asyncio.get_running_loop().create_task(sync.refresh_music_server())
 
 
 async def add_playlist(name: str, url: str) -> int:

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Don-Wombat/saugstube/security/advisories/new
+    about: Please report vulnerabilities privately.
+  - name: Setup help
+    url: https://github.com/Don-Wombat/saugstube/blob/main/docs/troubleshooting.md
+    about: Common problems and their fixes.
