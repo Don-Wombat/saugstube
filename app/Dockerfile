@@ -1,4 +1,4 @@
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 
 # ffmpeg: convert (FLAC -> Opus 256), previews, spectrum · chromaprint: fpcalc (fingerprints)
 # nodejs: JS challenges for yt-dlp (YouTube; deno is left out, its bundled libraries carry known vulnerabilities)
