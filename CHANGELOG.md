@@ -3,6 +3,12 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org); until 1.0 settings and folder names may still
 change between minor versions, and the release notes say how.
 
+## [Unreleased]
+
+### Fixed
+- Demo mode with a real `TMDB_TOKEN`: no shelves built from made-up shows ("Because you watched", new seasons), only real TMDB
+  shelves.
+
 ## [0.17.0] - 2026-12-06
 
 First public release, as a ready-made image for linux/amd64 and linux/arm64 (`ghcr.io/don-wombat/saugstube`).

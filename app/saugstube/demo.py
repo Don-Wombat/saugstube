@@ -240,6 +240,8 @@ def handler(request: httpx.Request) -> httpx.Response:
         if p == "tag":
             return _json([{"id": 1, "label": "stream"}])
         if p in ("command", "calendar"):
+            if p == "calendar" and REAL_TMDB:   # made-up shows have no real TMDB entry
+                return _json([])
             if p == "calendar":
                 shows = _arr_library("series")[:3]
                 return _json([{"seasonNumber": 2 + i, "episodeNumber": 1, "airDate": (NOW + timedelta(days=5 + 9 * i)).date().isoformat(),
@@ -296,6 +298,8 @@ def handler(request: httpx.Request) -> httpx.Response:
         if path.startswith("/Users/") and path.endswith("/Items/s1"):
             x = catalogue("tv")[3]
             return _json({"Name": x["name"], "ProviderIds": {"Tmdb": str(x["id"])}})
+        if path.startswith("/Users/") and path.endswith("/Items") and REAL_TMDB:   # no made-up "because you watched"
+            return _json({"Items": []})
         if path.startswith("/Users/") and path.endswith("/Items"):
             kind = "movie" if q.get("IncludeItemTypes") == "Movie" else "tv"
             x = catalogue(kind)[3]
