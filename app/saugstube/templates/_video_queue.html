@@ -1,0 +1,10 @@
+{% from "macros.html" import info, state %}
+<div class="card" id="video-queue" hx-get="/_video/queue?tab={{ tab }}" hx-swap="outerHTML" data-morph data-topic="video" hx-trigger="saug:refresh, video-changed from:body"{% if not queue %} hidden{% endif %}>
+  <div class="card-head"><h2>{{ _("Warteschlange") }}</h2>{{ info(_('Downloads von {0} über SABnzbd.', 'Radarr' if tab == 'filme' else 'Sonarr')) }}</div>
+  <ul class="list">{% for d in queue %}
+    <li id="vq-{{ tab }}-{{ d.id }}" data-anchor><div class="grow"><div class="title">{{ d.title }}</div>
+      <div class="progress{{ ' indeterminate' if d.progress is none }}"><span style="width: {{ ((d.progress or 0) * 100)|round|int }}%"></span></div>
+      <div class="progress-meta"><span>{{ d.state or d.status }}{% if d.timeleft %} {{ _("· noch {0}", d.timeleft) }}{% endif %}</span><span>{{ ((d.progress or 0) * 100)|round|int }} %</span></div>
+      {% if d.problem and d.message %}<div class="detail warn">{{ d.message }}</div>{% endif %}</div></li>
+  {% endfor %}</ul>
+</div>

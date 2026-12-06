@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, chip, empty, info, state, qstrand %}
+{% block content %}
+{# Phase 1: Zustand, Playlists, Aufgaben, Ereignisse.
+   Qualitäts-Strang und Kennzahlen kommen mit Phase 2. #}
+{% set bad = problems or missing_tools or conn_bad %}
+<h1 class="tight">{{ _("Übersicht") }}</h1>
+{# hx-disinherit: sonst erben alle Knoepfe darin hx-select="#overview" und ersetzen ihr Ziel durch nichts.
+   Endet eine Aufgabe oder ändert sich die Warteschlange (Ereignisse "overview", "video"), holt sich die Übersicht neu;
+   frühestens 2,5 s nach einem Klick, damit die Rückmeldung am Knopf sichtbar bleibt (saugstube.js) #}
+<div id="overview" hx-disinherit="*" hx-get="/uebersicht" hx-select="#overview" hx-target="this" hx-swap="outerHTML" data-morph hx-trigger="saug:refresh" data-topic="overview video">
+<section class="verdict {{ 'warn' if bad else 'ok' }} slim" aria-labelledby="verdict-h">
+  <div class="verdict-main">
+    {{ icon('warn' if bad else 'ok', 24) }}
+    <div>
+      <h2 id="verdict-h">
+        {%- if problems %}{{ _("1 Aufgabe fehlgeschlagen") if problems|length == 1 else _("{0} Aufgaben fehlgeschlagen", problems|length) }}
+        {%- elif missing_tools %}{{ _("Werkzeug fehlt: {0}", missing_tools|join(', ')) }}
+        {%- elif conn_bad %}{{ _("Keine Verbindung: {0}", conn_bad|join(', ')) }}
+        {%- elif not ytdlp %}{{ _("yt-dlp wird eingerichtet") }}
+        {%- else %}{{ _("Bereit") }}{% endif %}</h2>
+    </div>
+  </div>
+</section>
+
+<div class="strip" role="list" aria-label="{{ _('Zustand') }}">
+  {{ chip('ok' if ytdlp else 'wait', 'yt-dlp', ytdlp or _('wird installiert'), '', _('venv {0}, täglich aktualisiert', settings.venv_dir)) }}
+  {{ chip('down' if missing_tools else 'ok', _('Werkzeuge'), _('fehlt: {0}', missing_tools|join(', ')) if missing_tools else image_tools|map(attribute='name')|join(' · '), '',
+          image_tools|selectattr('ok')|map(attribute='version')|join(' / ')) }}
+  {% for c in connections if c.kind != 'unknown' %}{{ chip(c.kind, c.name, c.text, '', c.tip) }}{% endfor %}
+  {% set unset = connections|selectattr('kind', 'equalto', 'unknown')|list %}
+  {% if unset %}{{ chip('unknown', _('Nicht eingerichtet'), unset|map(attribute='name')|join(' · '), '', _('Zugangsdaten fehlen in der .env: {0}', unset|map(attribute='need')|join(', '))) }}{% endif %}
+</div>
+
+
+<div class="grid pin" id="ov-grid">
+  {# Musik, Filme und Serien gleichwertig nebeneinander; Musik kompakt in einer Karte #}
+  {% if nums.ok or playlists %}
+  <div class="card media-card" id="ov-music">
+    <div class="card-head"><h2>{{ icon('music', 16) }} {{ _("Musik") }}</h2><a href="/songs">{{ _("Songs") }}</a></div>
+    <div class="facts">
+      <span><b>{{ nums.ok }}</b> {{ _("Titel") }}</span>
+      {% if nums.missing %}<a class="warn" href="/songs?view=fehlt"><b>{{ nums.missing }}</b> {{ _("ohne Quelle") }}</a>{% endif %}
+      {% if nums.ersatz or nums.link %}<a href="/songs?view=ersetzt"><b>{{ nums.ersatz + nums.link }}</b> {{ _("ersetzt") }}</a>{% endif %}
+      {% if nums.pending %}<span><b>{{ nums.pending }}</b> {{ _("offen") }}</span>{% endif %}
+      <span><b>{{ storage|gb }}</b></span>
+    </div>
+    {% if nums.ok %}
+    <div class="dist slim" role="img" aria-label="{{ _('Qualität:') }} {% for d in dist %}{{ d.n }} {{ _(d.label) }}{{ ', ' if not loop.last }}{% endfor %}">
+      {%- for d in dist if d.n %}<span class="lv{{ d.level }}" style="flex: {{ d.n }}" title="{{ d.label }}: {{ d.n }}"></span>{% endfor -%}
+    </div>
+    <div class="legend small">{% for d in dist if d.n %}<a href="/songs?ql={{ d.level }}"><b class="lv{{ d.level }}"></b>{{ d.label }} · {{ d.n }}</a>{% endfor %}</div>
+    {% endif %}
+    {% if playlists %}
+    <ul class="list compact-list">
+    {% for p in playlists %}
+      <li class="{{ 'paused' if not p.enabled }}"><div class="grow"><a href="/songs?pl={{ p.id }}">{{ p.name }}</a>
+        <span class="muted small">{{ _("· {0} Titel", p.n_ok or 0) }}{% if p.n_missing %} · <span class="warn">{{ _("{0} ohne Quelle", p.n_missing) }}</span>{% endif %}
+        · {% if p.last_error %}<span class="warn">{{ _("Fehler") }}</span>{% elif p.last_sync %}{{ p.last_sync|ago }}{% else %}{{ _("noch nicht abgeglichen") }}{% endif %}</span></div>
+        {% if p.q_level %}{{ qstrand(p.q_level, _('häufigste Stufe')) }}{% endif %}</li>
+    {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% for m, ic, label in [(movies, 'film', _('Filme')), (series, 'system', _('Serien'))] if m %}
+  <div class="card media-card" id="ov-{{ 'movies' if label == 'Filme' else 'series' }}">
+    <div class="card-head"><h2>{{ icon(ic, 16) }} {{ label }}</h2><a href="/video?tab={{ 'filme' if label == 'Filme' else 'serien' }}">{{ _("Öffnen") }}</a></div>
+    {% if m.error %}{{ state('error', 'error', m.name ~ ': ' ~ m.error) }}
+    {% else %}
+    <div class="facts">
+      <span><b>{{ m.counts.get('vorhanden', 0) }}</b> {{ _("vorhanden") }}</span>
+      {% if m.counts.get('fehlt') %}<a class="warn" href="/video?tab={{ m.tab }}&amp;f=fehlt"><b>{{ m.counts['fehlt'] }}</b> {{ _("fehlen") }}</a>{% endif %}
+      {% if m.counts.get('unveröffentlicht') %}<span><b>{{ m.counts['unveröffentlicht'] }}</b> {{ _("unveröffentlicht") }}</span>{% endif %}
+      {% if m.episodes %}<span><b>{{ m.episodes[0] }}/{{ m.episodes[1] }}</b> {{ _("Folgen") }}</span>{% endif %}
+      <span><b>{{ m.size|gb }}</b></span>
+    </div>
+    {% if m.queue %}
+      {% set d = m.queue[0] %}
+      <div class="detail">{{ d.title }}</div>
+      <div class="progress{{ ' indeterminate' if d.progress is none }}"><span style="width: {{ ((d.progress or 0) * 100)|round|int }}%"></span></div>
+      <div class="progress-meta"><span>{{ d.state or d.status }}{% if d.timeleft %} {{ _("· noch {0}", d.timeleft) }}{% endif %}</span><span>{% if m.queue|length > 1 %}{{ _("+{0} weitere", m.queue|length - 1) }}{% endif %}</span></div>
+    {% else %}<div class="detail muted">{{ _("Keine Downloads.") }}</div>{% endif %}
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% include "_jobs.html" %}
+  <div class="card" id="ov-events">
+    <div class="card-head"><h2>{{ _("Ereignisse") }}</h2></div>
+    {% if events %}
+    <ul class="list" data-scroll-rows="8">
+      {% for e in events %}
+      <li><div class="grow"><div class="detail">{% if e.level != 'info' %}{{ icon('warn', 14) }} {% endif %}{{ e.text }}</div><div class="detail muted">{{ e.ts|local }}</div></div></li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty(_('Noch keine Ereignisse.'), 'ok', True) }}{% endif %}
+  </div>
+</div>
+</div>
+{% endblock %}

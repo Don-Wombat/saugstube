@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, chip, empty, info, state %}
+{% block title %}{{ _("System · Saugstube") }}{% endblock %}
+{% block content %}
+<h1 class="tight">{{ _("Aufgaben & Verbindungen") }}</h1>
+<div class="grid pin">
+  {% include "_jobs.html" %}
+  <div class="card" id="sys-conn">
+    <div class="card-head"><h2>{{ _("Verbindungen") }}</h2>{{ info(_('Wird stündlich geprüft (Aufgabe „Verbindungen prüfen“). Nicht eingerichtete Dienste brauchen Zugangsdaten in der .env.')) }}</div>
+    <ul class="list">
+    {% for c in connections %}
+      <li id="conn-{{ c.name|lower }}" data-anchor><div class="grow"><div class="title">{{ c.name }}</div>
+        <div class="detail muted">{% if c.kind == 'ok' %}{{ state('ok', 'ok', c.tip or _('erreichbar')) }}{% elif c.kind == 'down' %}{{ state('error', 'error', c.text) }}{% elif c.kind == 'wait' %}{{ state('wait', 'wait', _('wird geprüft')) }}{% else %}{{ state('unknown', 'unknown', c.tip) }}{% endif %}</div></div></li>
+    {% endfor %}
+    </ul>
+    {% if checked %}<div class="detail muted">{{ _("geprüft {0}", checked|ago) }}</div>{% endif %}
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>{{ _("Werkzeuge") }}</h2></div>
+    <ul class="list">
+      <li><div class="grow"><div class="title">{{ _("yt-dlp") }}</div><div class="detail muted">{{ _("{0} · venv {1}, täglich aktualisiert", ytdlp or _('wird installiert'), settings.venv_dir) }}</div></div></li>
+      {% for t in image_tools %}<li><div class="grow"><div class="title">{{ t.name }}</div><div class="detail muted">{% if t.ok %}{{ t.version }}{% else %}{{ state('error', 'error', _('fehlt')) }}{% endif %}</div></div></li>{% endfor %}
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>{{ _("Ereignisse") }}</h2></div>
+    {% if events %}
+    <ul class="list" data-scroll-rows="12">
+      {% for e in events %}
+      <li><div class="grow"><div class="detail">{% if e.level != 'info' %}{{ icon('warn', 14) }} {% endif %}{{ e.text }}</div><div class="detail muted">{{ e.ts|local }}</div></div></li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty(_('Noch keine Ereignisse.'), 'ok', True) }}{% endif %}
+  </div>
+</div>
+{% endblock %}

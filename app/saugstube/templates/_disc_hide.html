@@ -1,0 +1,6 @@
+<form class="dd-hide" hx-post="/entdecken/hide" hx-target="this" hx-swap="outerHTML">
+  <input type="hidden" name="key" value="{{ key }}">
+  {#- Beide Beschriftungen liegen uebereinander, nur eine sichtbar: der Knopf aendert beim Umschalten seine Groesse nicht (Ruhe) #}
+  <button class="btn small quiet"><span class="dd-lbl"><span{% if on %} class="off" aria-hidden="true"{% endif %}>{{ _('Gefällt nicht') if music else _('Ausblenden') }}</span><span{% if not on %} class="off" aria-hidden="true"{% endif %}>{{ _("Wieder zeigen") }}</span></span></button>
+  <span class="note{{ ' off' if not on }}"{% if not on %} aria-hidden="true"{% endif %}>{{ _("ausgeblendet, fehlt ab dem nächsten Abgleich") }}</span>
+</form>

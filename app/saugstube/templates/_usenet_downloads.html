@@ -1,0 +1,38 @@
+{% from "macros.html" import icon, info, state, empty %}
+{# Downloads des Bereichs Usenet: geplant, laufend, letzte 24 h. Laedt sich bei Aenderungen neu (Thema "downloads") und nach
+   Upload/Laden (usenet-changed). Ruhige Seite: neue unten, jede Zeile in allen Zustaenden gleich aufgebaut (beide Knoepfe immer
+   da, nicht passende gesperrt und unsichtbar), Rueckmeldung in der Zeile. #}
+<div class="card" id="ud-card" hx-get="/_usenet/downloads" hx-trigger="saug:refresh, usenet-changed from:body" hx-swap="outerHTML" data-morph data-topic="downloads">
+  <div class="card-head"><h2>{{ _("Downloads") }}</h2>{{ info(_('Geplante, laufende und in den letzten 24 Stunden beendete Downloads dieser Seite und von Songs aus „Hinzufügen“ (Usenet). Abgebrochene verschwinden nach 15 Minuten. Filme und Serien stehen in der Karte darunter.')) }}</div>
+  <div class="newhint" data-hint-for="ud-list" hidden></div>
+  {% if rows %}
+  <ul class="list" id="ud-list" data-hold="{{ _('Download|Downloads') }}">
+  {% for d in rows %}
+    {% set active = d.status in ('queued', 'downloading', 'importing') %}
+    <li id="ud-{{ d.id }}" data-anchor{% if just == d.id %} class="just"{% endif %}><div class="grow">
+      <div class="title">{% if d.kind == 'add' %}<span class="muted">{{ _("Song ·") }}</span> {% endif %}{{ d.title }}</div>
+      <div class="progress{{ ' indeterminate' if active and (d.progress is none or d.status == 'importing') }}{{ ' idle' if not active }}" role="progressbar" aria-label="{{ d.title }}"
+        {%- if active and d.progress is not none %} aria-valuenow="{{ (d.progress * 100)|round|int }}" aria-valuemin="0" aria-valuemax="100"{% endif %}><span style="width: {{ ((d.progress or 0) * 100)|round|int if active else (100 if d.status == 'done' else 0) }}%"></span></div>
+      <div class="progress-meta"><span>
+        {%- if d.status == 'scheduled' %}{{ state('wait', 'wait', _('geplant · Start {0}', d.start_at|local)) if d.start_at > now_iso else state('wait', 'wait', _('startet')) }}
+        {%- elif active %}{{ {'queued': _('wartet'), 'downloading': ((d.progress * 100)|round|int ~ ' %') if d.progress is not none else _('lädt'), 'importing': _('wird verschoben')}[d.status] }}{% if d.message %} · {{ d.message }}{% endif %}
+        {%- elif d.status == 'done' %}{{ state('ok', 'ok', _('fertig')) }}
+        {%- elif d.status == 'cancelled' %}{{ state('warn', 'warn', _('abgebrochen')) }}
+        {%- else %}{{ state('error', 'error', _('fehlgeschlagen')) }} · {{ d.message or '' }}{% endif %}</span>
+        <span>{{ d.size|gb if d.size else '' }}</span></div>
+      {# Rueckmeldung ersetzt die Ziel-Zeile (eine Zeile, gleiche Hoehe): als eigene Zeile schob sie auf dem Handy die Knoepfe darunter weg #}
+      {% if just == d.id and row_flash %}<div class="detail small ud-target note {{ row_flash[1] }}" title="{{ row_flash[0] }}">{{ row_flash[0] }}</div>
+      {% elif d.kind == 'add' %}<div class="detail muted small ud-target">{{ icon("music", 12) }} {{ _("für {0} (aus „Hinzufügen“)", d.pl_name or 'Playlist') }}</div>
+      {% else %}<div class="detail muted small ud-target">{% if d.moved_to %}{{ icon("arrow-right", 12) }} {{ shown(d.moved_to) }}{% elif d.target %}{{ _("Ziel: {0}", shown(d.target)) }}{% else %}{{ _("Ziel: SABnzbd-Ordner") }}{% endif %}</div>{% endif %}
+    </div>
+    <div class="actions ud-actions">
+      <button class="btn small quiet" hx-post="/usenet/{{ d.id }}/start" hx-target="#ud-card" hx-swap="outerHTML" title="{{ _('Nicht auf die Startzeit warten') }}"
+        {%- if d.status != 'scheduled' %} disabled aria-hidden="true"{% endif %}>{{ icon('play', 14) }}{{ _("Jetzt") }}</button>
+      <button class="btn small quiet icon-only" hx-post="/usenet/{{ d.id }}/cancel" hx-target="#ud-card" hx-swap="outerHTML" hx-confirm="{{ _('Download abbrechen?') }}" title="{{ _('Abbrechen') }}" aria-label="{{ _('Download abbrechen') }}" data-optimistic="bricht ab"
+        {%- if d.status not in ('scheduled', 'queued', 'downloading') %} disabled aria-hidden="true"{% endif %}>{{ icon('stop', 14) }}</button>
+    </div>
+    </li>
+  {% endfor %}
+  </ul>
+  {% else %}{{ empty(_('Keine Downloads in den letzten 24 Stunden.'), 'ok', True) }}{% endif %}
+</div>

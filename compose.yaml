@@ -1,0 +1,49 @@
+# Saugstube: example stack. Copy .env.example to .env, adjust it, then:  docker compose up -d --build
+# The image is built from ./app (no registry image yet).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  saugstube:
+    build:
+      context: ./app
+      args:
+        UID: ${PUID:-1000}
+        GID: ${PGID:-1000}
+    image: saugstube:local
+    container_name: saugstube
+    restart: unless-stopped
+    env_file: .env
+    # Runs as this user; it must be able to write ./data and the music folder (MUSIC_DIR) inside your media folder
+    user: "${PUID:-1000}:${PGID:-1000}"
+    volumes:
+      - ./data:/data
+      # Same media folder as SABnzbd (and Radarr/Sonarr), mounted at the same path, so download paths from SABnzbd match.
+      # Navidrome should use <media>/music as its music folder.
+      - ${MEDIA_PATH:-/srv/media}:/media
+      - /etc/localtime:/etc/localtime:ro
+    # Direct access on port 8080. Behind a reverse proxy remove "ports", join the proxy's network and set TRUSTED_PROXIES.
+    ports:
+      - "8080:8080"
+    networks:
+      - arr
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    logging: *logging
+
+networks:
+  # The Docker network your Prowlarr, SABnzbd, Navidrome, Radarr, Sonarr (and Jellyfin) containers are in, so Saugstube can
+  # reach them by container name. Create it with "docker network create arr" or put the name of your existing network here.
+  arr:
+    external: true
+    name: ${ARR_NETWORK:-arr}

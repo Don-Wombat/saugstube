@@ -1,0 +1,84 @@
+{% from "macros.html" import icon, feedback, empty %}
+{# Detail-Leiste von Entdecken (fest am Rand, verschiebt nichts auf der Seite). Rueckmeldungen erscheinen in .dd-result. #}
+<div class="dd" id="dd-{{ x.key if x else 'fehler' }}">
+  <div class="dd-head">
+    <h2>{{ x.title if x else 'Details' }}</h2>
+    <button type="button" class="btn small quiet icon-only" data-disc-close aria-label="{{ _('Schließen') }}">{{ icon('close', 16) }}</button>
+  </div>
+{% if not x %}
+  {{ feedback((error, 'warn')) }}
+{% else %}
+  {% set img = x.cover if kind == 'music' else x.poster %}
+  <div class="dd-top">
+    <span class="dpic{{ ' sq' if kind == 'music' }}"><span class="dph">{{ x.title }}</span>{% if img %}<img src="/poster/remote?u={{ img|urlencode }}" alt="" onerror="this.remove()">{% endif %}</span>
+    <dl class="dd-kv">
+    {% if kind == 'music' %}
+      <dt>{{ _("Künstler") }}</dt><dd>{{ x.artist }}</dd>
+      {% if x.sec %}<dt>{{ _("Länge") }}</dt><dd class="mono">{{ x.sec|dur }}</dd>{% endif %}
+      {% if x.rank %}<dt>{{ _("Charts") }}</dt><dd>{{ _("Platz {0}, Deezer-Charts", x.rank) }}</dd>{% endif %}
+      {% if x.seeds %}<dt>{{ _("Passt zu") }}</dt><dd>{{ x.seeds[:4]|join(', ') }}{% if x.n and x.n > 1 %} {{ _("({0} Titel)", x.n) }}{% endif %}</dd>{% endif %}
+      <dt>Status</dt><dd>{% if have %}<span class="dbadge have">{{ _("vorhanden") }}</span>{% else %}{{ _("nicht in deiner Bibliothek") }}{% endif %}</dd>
+    {% else %}
+      <dt>{{ _('Jahr') if kind == 'movie' else _('Start') }}</dt><dd class="mono">{{ x.year or '–' }}</dd>
+      {% if x.runtime %}<dt>{{ _('Länge') if kind == 'movie' else _('Folge') }}</dt><dd class="mono">{{ _("{0} min", x.runtime) }}</dd>{% endif %}
+      {% if x.rating %}<dt>TMDB</dt><dd class="mono">★ {{ x.rating|dec1 }} ({{ x.votes }})</dd>{% endif %}
+      {% if x.genres %}<dt>{{ _("Genre") }}</dt><dd>{{ x.genres[:3]|join(', ') }}</dd>{% endif %}
+      {% if kind == 'tv' and x.networks %}<dt>{{ _("Sender") }}</dt><dd>{{ x.networks[:2]|join(', ') }}</dd>{% endif %}
+      <dt>{{ _("Streaming") }}</dt><dd>{{ x.providers|join(', ') if x.providers else _('kein Abo-Angebot in {0}', region) }}</dd>
+      {% if note %}<dt>{{ _("Neu") }}</dt><dd>{{ note }}</dd>{% endif %}
+      <dt>Status</dt><dd>{% if bdg %}<span class="dbadge {{ bdg[1] }}">{{ bdg[0] }}</span>{% else %}{{ _("nicht in {0}", arr_name) }}{% endif %}</dd>
+    {% endif %}
+    </dl>
+  </div>
+  {% if x.overview %}<p class="dd-text">{{ x.overview }}</p>{% endif %}
+
+  {% if kind == 'music' %}
+    <div class="dd-audio"><audio controls preload="none" src="/entdecken/hoerprobe/{{ x.vid }}" id="aud-disc-{{ x.vid }}" aria-label="{{ _('Hörprobe (30 s)') }}"></audio>
+      <span class="muted small">{{ _("Hörprobe: 30 s, lädt beim ersten Abspielen ein paar Sekunden") }}</span></div>
+    {% if not have %}
+    <form class="dd-form fields" hx-post="/entdecken/add/track" hx-target="find .dd-result" hx-swap="innerHTML">
+      <input type="hidden" name="key" value="{{ x.key }}">
+      <div class="fld"><label for="dd-pl">{{ _("Ziel-Playlist") }}</label>
+        <select id="dd-pl" name="pl">{% for p in playlists %}<option value="{{ p.id }}"{{ ' selected' if p.id == pl }}>{{ p.name }}</option>{% endfor %}</select></div>
+      <div class="dd-btns"><button class="btn primary">{{ icon('plus', 14) }}{{ _("In Playlist laden") }}</button></div>
+      <div class="dd-result" role="status"></div>
+    </form>
+    {% endif %}
+    <div class="dd-links"><a class="btn small quiet" href="https://music.youtube.com/watch?v={{ x.vid }}" target="_blank" rel="noopener noreferrer">{{ icon('play', 14) }}{{ _("Auf YouTube Music öffnen") }}</a></div>
+  {% else %}
+    {% if x.trailer %}<div class="dd-links"><a class="btn small quiet" href="{{ x.trailer }}" target="_blank" rel="noopener noreferrer">{{ icon('play', 14) }}{{ _("Trailer auf YouTube") }}</a></div>{% endif %}
+    {% if kind == 'movie' and st.id %}
+      <p class="dd-text muted">{{ _("Der Film ist schon in Radarr. Verwalten unter") }} <a href="/video?tab=filme&amp;q={{ x.title|urlencode }}">{{ _("Filme & Serien") }}</a>.</p>
+    {% elif arr_error %}
+      {{ feedback((arr_error, 'warn')) }}
+    {% else %}
+    <form class="dd-form fields" hx-post="/entdecken/add/{{ kind }}" hx-target="find .dd-result" hx-swap="innerHTML">
+      <input type="hidden" name="tmdb" value="{{ x.id }}">
+      {% if kind == 'tv' %}
+      <fieldset class="dd-seasons">
+        <legend>{{ _("Staffeln") }}{% if st.id %} {{ _("(in Sonarr überwacht)") }}{% endif %}</legend>
+        <div class="dd-sall"><button type="button" class="btn small quiet" data-seasons="all">{{ _("alle") }}</button><button type="button" class="btn small quiet" data-seasons="none">{{ _("keine") }}</button></div>
+        {% for s in x.seasons %}
+        <input type="hidden" name="shown" value="{{ s.number }}">
+        <label><input type="checkbox" name="season" value="{{ s.number }}"{{ ' checked' if (s.number in chosen if st.id else True) }}>
+          <span class="grow">{{ s.name }}</span><span class="mono muted">{{ s.episodes }} F.{% if s.year %} · {{ s.year }}{% endif %}</span></label>
+        {% endfor %}
+        <label class="dd-future"><input type="checkbox" name="future" value="1"{{ ' checked' if future }}><span class="grow">{{ _("Künftige Staffeln automatisch") }}</span></label>
+      </fieldset>
+      {% endif %}
+      {% if not st.id %}
+      <div class="fld"><label for="dd-prof">{{ _("Qualitätsprofil") }}</label>
+        <select id="dd-prof" name="profile">{% for p in profiles %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+      {% if roots|length > 1 %}<div class="fld"><label for="dd-root">{{ _("Ordner") }}</label>
+        <select id="dd-root" name="root">{% for f in roots %}<option value="{{ f.path }}">{{ f.path }}</option>{% endfor %}</select></div>
+      {% elif roots %}<input type="hidden" name="root" value="{{ roots[0].path }}">{% endif %}
+      <label class="dd-check" title="{{ _('Setzt den Tag „{0}“: {1} gibt den Download an AltMount (Usenet-Streaming)', settings.stream_tag, arr_name) }}"><input type="checkbox" name="stream" value="1"> {{ _("streamen (AltMount)") }}</label>
+      {% endif %}
+      <div class="dd-btns"><button class="btn primary">{{ icon('plus', 14) }}{% if kind == 'movie' %}{{ _("Zu Radarr hinzufügen") }}{% elif st.id %}{{ _("Staffelauswahl speichern") }}{% else %}{{ _("Zu Sonarr hinzufügen") }}{% endif %}</button></div>
+      <div class="dd-result" role="status"></div>
+    </form>
+    {% endif %}
+  {% endif %}
+  {% with key=x.key, on=hidden, music=(kind == 'music') %}{% include "_disc_hide.html" %}{% endwith %}
+{% endif %}
+</div>

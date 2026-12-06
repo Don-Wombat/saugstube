@@ -1,0 +1,2 @@
+{% from "macros.html" import icon %}
+<span class="note{{ '' if ok else ' warn' }} just" role="status" title="{{ text }}">{{ icon('ok' if ok else 'warn', 14) }} {{ text }}</span>

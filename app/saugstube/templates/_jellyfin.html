@@ -1,0 +1,15 @@
+{% from "macros.html" import icon, info, feedback, state %}
+{# Jellyfin-Scan: Knopf, Fortschritt (Ereignis "jellyfin", solange die Seite offen ist), letzter Lauf. #}
+<div class="card" id="jellyfin" hx-get="/_jellyfin" hx-trigger="saug:refresh" hx-swap="outerHTML" data-morph data-topic="jellyfin">
+  <div class="card-head"><h2>Jellyfin</h2>
+    <button class="btn small" hx-post="/jellyfin/scan" hx-target="#jellyfin" hx-swap="outerHTML"{% if jf and jf.running %} disabled{% endif %}
+      title="{{ _('Alle Bibliotheken in Jellyfin neu einlesen (z. B. nach neuen Filmen/Folgen)') }}">{{ icon('retry', 14) }}{{ _("Bibliothek scannen") }}</button></div>
+  {{ feedback(jf_flash) }}
+  {% if jf and jf.error %}{% if not (jf_flash and jf_flash[0] == jf.error) %}{{ state('error', 'error', jf.error) }}{% endif %}
+  {% elif jf and jf.running %}
+    <div class="progress" role="progressbar" aria-valuenow="{{ jf.pct }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ jf.pct }}%"></span></div>
+    <div class="progress-meta"><span>{{ state('wait', 'wait', _('Scan läuft')) }}</span><span>{{ jf.pct }} %</span></div>
+  {% elif jf %}
+    <div class="detail muted">{% if jf.last_end %}{{ _("letzter Scan {0} · {1}", jf.last_end|ago, {'Completed': 'fertig', 'Failed': 'fehlgeschlagen', 'Cancelled': 'abgebrochen'}.get(jf.last_status, jf.last_status or '')) }}{% else %}{{ _("noch kein Scan") }}{% endif %}</div>
+  {% endif %}
+</div>

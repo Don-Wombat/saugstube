@@ -1,0 +1,67 @@
+{# Uebernommen aus homelab-watchdog (macros.html). Symbol aus dem Sprite static/icons.svg #}
+{% macro icon(name, size=16, cls='') -%}
+<svg class="ic {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/icons.svg?v={{ v }}#i-{{ name }}"/></svg>
+{%- endmacro %}
+
+{# Erklaertext als ⓘ-Tooltip (Hover, Fokus oder Antippen). Nur reiner Text; in Summary-Zeilen klappt der Klick darauf nichts auf (app.js). #}
+{% macro info(text) -%}
+<span class="tip-i" tabindex="0" role="img" aria-label="{{ text }}" data-tip="{{ text }}">{{ icon('hint', 14) }}</span>
+{%- endmacro %}
+
+{# Status-Badge: Symbol + Text + Farbe gehoeren immer zusammen. kind: ok info warn error critical wait unknown mute #}
+{% macro badge(kind, text, ic=None) -%}
+{%- set icons = {'mute': 'bell-off'} -%}
+<span class="badge {{ kind }}">{{ icon(ic or icons.get(kind, kind), 14, 'spin' if kind == 'wait') }}{{ text }}</span>
+{%- endmacro %}
+
+{# Schwere einer Meldung #}
+{# Zustand als Text mit Symbol (kein Rahmen) #}
+{% macro status(ok, good_text, bad_text, warn=False) -%}
+{%- set k = 'ok' if ok else ('warn' if warn else 'error') -%}
+<span class="status {{ k }}">{{ icon(k, 14) }}{{ good_text if ok else bad_text }}</span>
+{%- endmacro %}
+
+{# Zustand mit frei gewaehltem Symbol und Farbart (kind: ok info warn error critical wait unknown) #}
+{% macro state(kind, ic, text) -%}
+<span class="status {{ kind }}">{{ icon(ic, 14) }}{{ text }}</span>
+{%- endmacro %}
+
+{# Hinweiszeile (Rueckmeldung nach einer Aktion). kind: ok warn info #}
+{% macro flash(text, kind='info') -%}
+<div class="flash {{ kind }}" role="status">{{ icon(kind, 16) }}<span>{{ text }}</span></div>
+{%- endmacro %}
+
+{# Leerzustand #}
+{% macro empty(text, ic='ok', neutral=False) -%}
+<div class="empty {{ 'neutral' if neutral }}">{{ icon(ic, 18) }}<span>{{ text }}</span></div>
+{%- endmacro %}
+
+
+
+
+{# Chip der Zustandsleiste (.strip), wie in der Watchdog-Übersicht. kind: ok warn down wait unknown info plain #}
+{% macro chip(kind, label, value, href='', tip='') -%}
+<{{ 'a' if href else 'span' }} class="chip {{ kind }}"{% if href %} href="{{ href }}"{% endif %}{% if tip %} title="{{ tip }}"{% endif %} role="listitem">
+  <span class="chip-l">{{ label }}</span>
+  <span class="chip-v">{% if kind != 'plain' %}{{ icon({'ok': 'ok', 'warn': 'warn', 'down': 'error', 'wait': 'wait', 'unknown': 'unknown', 'info': 'update'}[kind], 13) }}{% endif %}{{ value }}</span>
+</{{ 'a' if href else 'span' }}>
+{%- endmacro %}
+
+{# Qualitaets-Strang: vier Felder Opus · AAC 160 · MP3 320 · FLAC, gefuellt bis zur Stufe (4 = verlustfrei, gruen) #}
+{% macro qstrand(level, text='') -%}
+<span class="q" role="img" aria-label='{{ _("Qualität: {0}{1}", Q.NAMES.get(level, 'unbekannt'), ' (' ~ text ~ ')' if text) }}' title="{{ Q.NAMES.get(level, 'unbekannt') }}{{ ' · ' ~ text if text }}">
+  {%- for i in range(1, 5) %}<i class="{{ ('l' if level == 4 else 'f') if i <= level }}"></i>{% endfor -%}
+</span>
+{%- endmacro %}
+
+{# Hinweis nach einer Aktion (flash = (Text, Art)) #}
+{% macro feedback(fl) -%}
+{% if fl %}{{ flash(fl[0], fl[1]) }}{% endif %}
+{%- endmacro %}
+
+{# Language switcher: one button that switches to the other language (POST /lang, cookie), back to the same page #}
+{% macro lang_switch(path, cls='btn small quiet') -%}
+{%- set other = 'de' if lang() == 'en' else 'en' -%}
+<form method="post" action="/lang" class="lang-switch"><input type="hidden" name="lang" value="{{ other }}"><input type="hidden" name="next" value="{{ path }}">
+<button class="{{ cls }}" title="{{ LANGS[other] }}" aria-label="{{ LANGS[other] }}" lang="{{ other }}">{{ icon('globe', 14) }}{{ other|upper }}</button></form>
+{%- endmacro %}

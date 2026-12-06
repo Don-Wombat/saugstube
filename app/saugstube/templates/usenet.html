@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, info, flash %}
+{% block title %}Usenet · Saugstube{% endblock %}
+{% block content %}
+<h1 class="tight">Usenet</h1>
+{% if not sab %}{{ flash(_('SABnzbd ist nicht eingerichtet (SABNZBD_API_KEY in der .env).'), 'warn') }}{% endif %}
+<div class="grid pin" id="ud-grid">
+  {# Ziel und Start gelten fuer Upload und Treffer: beide Formulare nehmen diese Felder mit (hx-include) #}
+  <div class="card" id="ud-opts-card">
+    <div class="card-head"><h2>{{ _("Ziel und Start") }}</h2>{{ info(_('SABnzbd lädt in seinen eigenen Ordner; danach verschiebt Saugstube den fertigen Ordner hierher. Zur Auswahl stehen Ordner unter {0}. Ohne Startzeit startet der Download sofort.', settings.media_dir)) }}</div>
+    <form class="fields" id="ud-opts" onsubmit="return false">
+      <div class="fld grow"><label for="ud-target">{{ _("Zielordner") }}</label><select id="ud-target" name="target">
+        <option value="">{{ _("im SABnzbd-Ordner lassen") }}</option>
+        {% for f in folders %}<option value="{{ f }}"{{ ' selected' if f == target }}>{{ f }}</option>{% endfor %}</select></div>
+      <div class="fld"><label for="ud-new">{{ _("Neuer Unterordner") }}</label><input id="ud-new" name="new_dir" placeholder="{{ _('optional') }}" autocomplete="off" maxlength="80"></div>
+      <div class="fld"><label for="ud-start">{{ _("Start") }}</label><input id="ud-start" name="start_at" type="datetime-local" title="{{ _('Leer = sofort') }}"></div>
+    </form>
+  </div>
+  <div class="card" id="ud-upload-card">
+    <div class="card-head"><h2>{{ _("NZB hochladen") }}</h2>{{ info(_('Eine oder mehrere .nzb-Dateien. Sie gehen mit Zielordner und Start von links an SABnzbd (Kategorie {0}).', settings.sabnzbd_category)) }}</div>
+    <form class="fields" id="ud-upload" hx-post="/usenet/upload" hx-encoding="multipart/form-data" hx-include="#ud-opts" hx-target="#ud-upload-note" hx-swap="outerHTML">
+      <div class="fld grow"><label for="ud-file">{{ _("NZB-Dateien") }}</label><input id="ud-file" name="nzb" type="file" accept=".nzb,application/x-nzb" multiple required></div>
+      <button class="btn primary"{% if not sab %} disabled{% endif %}>{{ icon('arrow-up', 14) }}{{ _("Hochladen") }}</button>
+    </form>
+    {% include "_usenet_upload_note.html" %}
+  </div>
+</div>
+<div class="card" id="ud-search-card" style="margin-top: var(--gap)">
+  <div class="card-head"><h2>{{ _("Indexer durchsuchen") }}</h2>{{ info(_('Suche über Prowlarr in allen Usenet-Indexern. „Laden“ nimmt Zielordner und Start von oben.')) }}</div>
+  {% if not prowlarr %}{{ flash(_('Prowlarr ist nicht eingerichtet (PROWLARR_API_KEY in der .env).'), 'warn') }}{% endif %}
+  <form class="fields" hx-post="/usenet/search" hx-target="#ud-results" hx-swap="outerHTML">
+    <div class="fld grow"><label for="ud-q">{{ _("Suche") }}</label><input id="ud-q" name="q" required placeholder="{{ _('Titel, Release-Name') }}" autocomplete="off"></div>
+    <div class="fld"><label for="ud-cat">{{ _("Kategorie") }}</label><select id="ud-cat" name="cat">
+      {% for k, label in categories.items() %}<option value="{{ k }}">{{ _(label) }}</option>{% endfor %}</select></div>
+    <button class="btn primary"{% if not prowlarr %} disabled{% endif %}>{{ icon('search', 14) }}{{ _("Suchen") }}</button>
+  </form>
+  <div id="ud-results"></div>
+</div>
+<div style="margin-top: var(--gap)">{% include "_usenet_downloads.html" %}</div>
+{% if video_on %}<div style="margin-top: var(--gap)">{% include "_usenet_video.html" %}</div>{% endif %}
+{% endblock %}

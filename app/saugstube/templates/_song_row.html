@@ -1,0 +1,29 @@
+{% from "macros.html" import icon, qstrand, feedback %}
+{# Eine Zeile der Songs-Tabelle. Nach dem Bearbeiten kommt sie mit Hinweis (flash) und Hervorhebung (just) zurück. #}
+{# deleted: ausgegraut an Ort und Stelle, die Knoepfe bleiben unsichtbar an ihrem Platz, darueber "Rueckgaengig" (ruhige Seite) #}
+<tr id="song-{{ t.id }}"{% if just or deleted %} class="{{ 'just' if just }}{{ ' trash-done' if deleted }}"{% endif %} data-anchor{% if oob %} hx-swap-oob="true"{% endif %}>
+  <td class="sel"><input type="checkbox" name="ids" value="{{ t.id }}" aria-label="{{ _('{0} auswählen', t.title) }}"{% if deleted %} disabled{% endif %}></td>
+  {# rownote liegt ueber der (unsichtbar weiter vorhandenen) Kuenstlerzeile: die Zeile behaelt beim Loeschen/Wiederherstellen ihre Hoehe #}
+  <td class="ti"><div class="t">{{ t.title or t.source_id }}</div>
+    {%- if rownote %}<div class="a has-note"><span class="artist">{{ t.artist or t.channel or ' ' }}</span><span class="row-note {{ rownote[1] }}" role="status" title="{{ rownote[0] }}">{{ icon('ok' if rownote[1] == 'ok' else 'warn', 12) }}<span>{{ rownote[0] }}</span></span></div>
+    {%- else %}<div class="a">{{ t.artist or t.channel or '' }}</div>{% endif %}
+    {% if flash %}{{ feedback(flash) }}{% endif %}</td>
+  <td class="opt">{{ t.playlist }}</td>
+  <td class="src">
+    {%- if t.via == 'ersatz' %}<a class="tag alt" href="https://www.youtube.com/watch?v={{ t.alt_id }}" target="_blank" rel="noopener" title="{{ _('Original nicht ladbar, Ersatz von YouTube') }}">{{ _("Ersatz · YouTube") }}</a>
+    {%- elif t.via == 'link' %}<a class="tag own" href="{{ t.alt_id }}" target="_blank" rel="noopener noreferrer" title="{{ _('Über eigenen Link geladen') }}">{{ _("Eigener Link") }}</a>
+    {%- elif t.url %}<a class="tag" href="{{ t.url }}" target="_blank" rel="noopener noreferrer">{{ 'SoundCloud' if t.source == 'soundcloud' else 'YouTube' }}</a>
+    {%- else %}<span class="tag">{{ t.source }}</span>{% endif %}
+    {%- if t.lokal %} <span class="tag nz" title="{{ _('Von Hand hinzugefügt oder verschoben: wird nie automatisch aufgeräumt') }}">{{ _("lokal") }}</span>{% endif -%}
+  </td>
+  <td class="qual" data-sort="{{ t.level }}{{ '%04d'|format(t.bitrate or 0) }}"><span class="qcell">{{ qstrand(t.level) }}<span class="m">{{ t.qlabel }}</span></span></td>
+  <td class="num dur" data-sort="{{ '%06d'|format((t.duration or 0)|int) }}">{{ t.duration|dur }}</td>
+  <td class="opt m" data-sort="{{ t.added }}">{{ t.added|local }}</td>
+  <td class="act trash-act"><button class="btn small quiet icon-only" hx-get="/tracks/{{ t.id }}/edit" hx-target="#song-{{ t.id }}" hx-swap="outerHTML"
+              title="{{ _('Titel, Künstler, Playlist bearbeiten') }}" aria-label="{{ _('{0} bearbeiten', t.title) }}"{% if deleted %} disabled aria-hidden="true"{% endif %}>{{ icon('tools', 14) }}</button>
+    <span class="del-slot"><button class="btn small quiet icon-only" hx-post="/tracks/{{ t.id }}/delete" hx-target="#song-{{ t.id }}" hx-swap="outerHTML"
+            hx-confirm='{{ _("„{0} – {1}“ aus {2} löschen? Die Datei liegt {3} Tage im Papierkorb.", t.artist or t.channel or '', t.title, t.playlist, settings.trash_days) }}'
+            title="{{ _('Löschen (Papierkorb, {0} Tage)', settings.trash_days) }}" aria-label="{{ _('{0} löschen', t.title) }}"{% if deleted %} disabled aria-hidden="true"{% endif %}>{{ icon('trash', 14) }}</button>
+    {%- if deleted %}<span class="del-over">{% if trash_id %}<button class="btn small quiet icon-only" hx-post="/tracks/{{ t.id }}/restore" hx-target="#song-{{ t.id }}" hx-swap="outerHTML"
+            title="{{ _('Rückgängig: Datei aus dem Papierkorb zurückholen') }}" aria-label="{{ _('{0} wiederherstellen', t.title) }}">{{ icon('retry', 14) }}</button>{% else %}{{ icon('trash', 14) }}{% endif %}</span>{% endif %}</span></td>
+</tr>

@@ -1,0 +1,35 @@
+{% from "macros.html" import icon, state, info %}
+{# Aufgaben-Karte. Aendert sich etwas (Ereignis "jobs" ueber /events), holt sie sich neu und morpht nur die Unterschiede. #}
+{% set busy = jobs|selectattr('running')|list %}
+<div class="card" id="jobs" hx-get="/_jobs" hx-trigger="saug:refresh" hx-swap="outerHTML" data-morph data-topic="jobs">
+  <div class="card-head"><h2>{{ _("Aufgaben") }}</h2>{{ info(_('Hintergrundaufgaben mit festem Intervall. Von Hand starten oder einen laufenden Lauf abbrechen.')) }}</div>
+  <ul class="list">
+  {% for j in jobs %}
+    <li id="job-{{ j.name }}"{% if just and j.name == just %} class="just"{% endif %} data-anchor>
+      <div class="grow">
+        <div class="title">{{ j.title }}</div>
+        {% if j.running %}
+          <div class="progress{{ ' indeterminate' if j.progress is none }}" role="progressbar" aria-label="{{ j.title }}"{% if j.progress is not none %} aria-valuenow="{{ (j.progress * 100)|round|int }}" aria-valuemin="0" aria-valuemax="100"{% endif %}><span style="width: {{ ((j.progress or 0) * 100)|round|int }}%"></span></div>
+          <div class="progress-meta"><span>{{ j.message or _('läuft') }}</span><span>{{ _("seit {0}", j.started|since) }}</span></div>
+        {% else %}
+          <div class="detail muted">
+            {%- if j.status == 'ok' %}{{ state('ok', 'ok', j.finished|ago) }} · {{ j.message }}
+            {%- elif j.status == 'error' %}{{ state('error', 'error', _('Fehler {0}', j.finished|ago)) }} · {{ j.message }}
+            {%- elif j.status == 'cancelled' %}{{ state('warn', 'warn', _('abgebrochen')) }} · {{ j.message }}
+            {%- else %}{{ _("noch kein Lauf") }}{% endif %}
+            {%- if j.next_run %} {{ _("· nächster {0}", j.next_run|local) }}{% endif %}
+          </div>
+        {% endif %}
+      </div>
+      <div class="actions">
+        {% if just and j.name == just and note %}<span class="note{{ ' warn' if note not in ('gestartet', 'abgebrochen') }}" role="status">{{ note }}</span>{% endif %}
+        {% if j.running %}
+        <button class="btn small quiet icon-only" hx-post="/jobs/{{ j.name }}/cancel" hx-target="#jobs" hx-swap="outerHTML" title="{{ _('Abbrechen') }}" aria-label="{{ _('{0} abbrechen', j.title) }}">{{ icon('stop', 16) }}</button>
+        {% else %}
+        <button class="btn small quiet icon-only" hx-post="/jobs/{{ j.name }}/run" hx-target="#jobs" hx-swap="outerHTML" title="{{ _('Jetzt starten') }}" aria-label="{{ _('{0} jetzt starten', j.title) }}">{{ icon('play', 16) }}</button>
+        {% endif %}
+      </div>
+    </li>
+  {% endfor %}
+  </ul>
+</div>

@@ -1,0 +1,15 @@
+{% from "macros.html" import empty, feedback %}
+<div id="log-list" hx-get="/_logs?src={{ src }}&amp;art={{ art }}&amp;level={{ level }}" hx-trigger="saug:refresh" hx-swap="outerHTML" data-morph data-topic="logs">
+  {% if error %}{{ feedback((error, 'warn')) }}{% endif %}
+  <div class="detail muted small" role="status">{{ _("Stand {0} · {1} Einträge", stand|local('%H:%M:%S'), rows|length) }}</div>
+  {% if rows and art == 'container' %}<div class="detail muted small">{{ _("Container-Ausgabe, geschwärzt vom homelab-watchdog. Fremder Text, nur zur Ansicht.") }}</div>{% endif %}
+  {% if rows %}
+  <div class="table-wrap" data-scroll-rows="25"><table class="logtab">
+    <thead><tr><th>{{ _("Zeit") }}</th><th>{{ _("Stufe") }}</th><th class="opt">{{ _("Quelle") }}</th><th>{{ _("Meldung") }}</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr class="lv-{{ r.level }}"><td class="m ts">{{ r.ts|local('%d.%m. %H:%M:%S') if r.ts else '' }}</td><td class="m lv">{{ r.level or "–" }}</td>
+        <td class="opt m src">{{ r.logger }}</td><td class="msg">{{ r.msg }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}{{ empty(_('Keine Einträge.'), 'ok', True) }}{% endif %}
+</div>

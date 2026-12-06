@@ -1,0 +1,71 @@
+{% from "macros.html" import icon, info, feedback, qstrand, state, empty %}
+{# Ganzer Bereich wird nach jeder Aktion neu geliefert: Hinweis oben, betroffene Zeile hervorgehoben (just). #}
+<div id="pl-body" class="grid pin">
+  <div class="card">
+    <div class="card-head"><h2>Playlists</h2>
+      <button class="btn small" hx-post="/playlists/sync" hx-target="#pl-body" hx-swap="outerHTML"{% if sync_running %} disabled title="{{ _('Sync läuft') }}"{% endif %}>{{ icon('retry', 14) }}{{ _("Jetzt abgleichen") }}</button>
+    </div>
+    {{ feedback(flash) }}
+    {% if playlists %}
+    <ul class="list">
+    {% for p in playlists %}
+      <li class="{{ 'just' if just == p.id }}{{ ' paused' if not p.enabled }}"><div class="pl-row">
+        <div class="grow">
+          <div class="title">{{ p.name }}{% if not p.enabled %} <span class="tag">{{ _("pausiert") }}</span>{% endif %}</div>
+          <div class="url">{{ p.kind }} · <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.url }}</a></div>
+          <div class="detail muted">{{ _("{0} Titel", p.n_ok or 0) }}{% if p.n_missing %} {{ _("· {0} ohne Quelle", p.n_missing) }}{% endif %} ·
+            {%- if p.last_error %} {{ state('error', 'error', p.last_error) }}{% elif p.last_sync %} {{ _("abgeglichen {0}", p.last_sync|ago) }}{% else %} {{ _("noch nicht abgeglichen") }}{% endif %}</div>
+        </div>
+        <div class="pl-actions">
+          <form hx-post="/playlists/{{ p.id }}/rename" hx-target="#pl-body" hx-swap="outerHTML">
+            <input class="inp" name="name" value="{{ p.name }}" required maxlength="60" aria-label="{{ _('Neuer Name für {0}', p.name) }}">
+            <button class="btn small quiet" title="{{ _('Benennt Ordner, .m3u und Album-Tags um. Wiedergabezahlen und Sterne in Navidrome bleiben erhalten (mit 0.64.2 geprüft).') }}">{{ _("Umbenennen") }}</button>
+          </form>
+          <button class="btn small quiet" hx-post="/playlists/{{ p.id }}/toggle" hx-target="#pl-body" hx-swap="outerHTML"
+                  title="{{ _('Wieder abgleichen') if not p.enabled else _('Nicht mehr abgleichen, Dateien bleiben') }}">{{ icon('play' if not p.enabled else 'stop', 14) }}{{ _('Fortsetzen') if not p.enabled else _('Pausieren') }}</button>
+          <button class="btn small quiet" hx-post="/playlists/{{ p.id }}/delete" hx-target="#pl-body" hx-swap="outerHTML"
+                  hx-confirm="{{ _('Playlist „{0}“ entfernen? Alle {1} Dateien kommen für 14 Tage in den Papierkorb, die Playlist verschwindet aus Navidrome.', p.name, p.n_ok or 0) }}"
+                  title="{{ _('Entfernen (Dateien 14 Tage im Papierkorb)') }}">{{ icon('trash', 14) }}{{ _("Entfernen") }}</button>
+        </div>
+      </div></li>
+    {% endfor %}
+    </ul>
+    {% else %}{{ empty(_('Noch keine Playlist.'), 'music', True) }}{% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>{{ _("Playlist hinzufügen") }}</h2>{{ info(_('SoundCloud: Likes (…/likes) oder ein Set. YouTube: Playlist-Link (…list=…). Geladen wird nur die oberste Ebene; gelikte Sets in den Likes werden übersprungen. Der Name wird Ordner unter Playlists/ und Playlist in Navidrome.')) }}</div>
+    <form class="fields" hx-post="/playlists" hx-target="#pl-body" hx-swap="outerHTML">
+      <div class="fld"><label for="np-name">{{ _("Name") }}</label><input id="np-name" name="name" required maxlength="60" placeholder="{{ _('z. B. Techno') }}"></div>
+      <div class="fld grow"><label for="np-url">{{ _("Link") }}</label><input id="np-url" name="url" type="url" required placeholder="{{ _('https://soundcloud.com/…/likes') }}"></div>
+      <button class="btn">{{ icon('plus', 14) }}{{ _("Hinzufügen") }}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>{{ _("Cookies für yt-dlp") }}</h2>{{ info(_('Für altersbeschränkte Videos und Bot-Prüfungen. Im Browser (angemeldet bei YouTube) mit einer Erweiterung wie „Get cookies.txt LOCALLY“ als Netscape-Datei exportieren und hier hochladen. Wird nur lokal unter /data gespeichert.')) }}</div>
+    {% if cookies %}
+      <div class="facts">
+        {% if cookies.error %}<span class="warn">{{ icon('warn', 14) }} {{ cookies.error }}</span>
+        {% else %}
+        <span><b>{{ cookies.count }}</b> Cookies</span>
+        {% if cookies.days is not none %}<span class="{{ 'warn' if cookies.days < 14 else 'ok' }}">{{ 'abgelaufen' if cookies.days < 0 else _('gültig noch') }} <b>{{ cookies.days|abs }}</b> {{ _("Tage") }}</span>{% endif %}
+        <span>{{ _("hochgeladen {0}", cookies.uploaded|local('%d.%m.%Y')) }}</span>
+        {% endif %}
+      </div>
+      {% if cookies.domains %}<div class="detail muted small">{{ cookies.domains|join(' · ') }}</div>{% endif %}
+    {% else %}
+      <p class="small muted" style="margin-top:0">{{ _("Keine cookies.txt hinterlegt.") }}</p>
+    {% endif %}
+    <form class="fields" hx-post="/cookies" hx-target="#pl-body" hx-swap="outerHTML" hx-encoding="multipart/form-data" style="margin-top:8px">
+      <div class="fld grow"><label for="ck-file">{{ _("cookies.txt") }}</label><input id="ck-file" type="file" name="file" accept=".txt,text/plain" required></div>
+      <button class="btn">{{ _('Ersetzen') if cookies else _('Hochladen') }}</button>
+    </form>
+    {% if cookies or cookie_tracks %}
+    <div class="pl-actions" style="margin-top:10px">
+      {% if cookie_tracks %}<button class="btn small" hx-post="/cookies/retry" hx-target="#pl-body" hx-swap="outerHTML">{{ icon('retry', 14) }}{{ _("{0} Titel neu versuchen", cookie_tracks) }}</button>{% endif %}
+      {% if cookies %}<button class="btn small quiet" hx-post="/cookies/delete" hx-target="#pl-body" hx-swap="outerHTML" hx-confirm="{{ _('cookies.txt löschen?') }}">{{ icon('trash', 14) }}{{ _("Entfernen") }}</button>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>

@@ -1,0 +1,45 @@
+{% from "macros.html" import icon, qstrand, feedback, empty %}
+<div class="add-results">
+{{ feedback(flash) }}
+{% if results and src == 'usenet' %}
+  <div class="table-wrap"><table class="songs stack">
+    <thead><tr><th>Release</th><th>Format</th><th class="num">{{ _("Größe") }}</th><th class="opt">Indexer</th><th><span class="sr-only">{{ _("Laden") }}</span></th></tr></thead>
+    <tbody>
+    {% for r in results %}
+      <tr>
+        <td><div class="t">{{ r.title }}</div><div class="m">{{ (r.publishDate or '')[:10] }}{% if r.grabs %} {{ _("· {0} Grabs", r.grabs) }}{% endif %}</div></td>
+        <td><span class="qcell">{{ qstrand(r.level) }}<span class="m">{{ r.fmt or '?' }}</span></span></td>
+        <td class="num">{{ r.size|gb }}</td>
+        <td class="opt m">{{ r.indexer }}</td>
+        {% if up %}<td><form class="pl-actions" hx-post="/upgrades/manual" hx-target="this" hx-swap="outerHTML">
+          <input type="hidden" name="token" value="{{ r.token }}"><input type="hidden" name="track_id" value="{{ up.id }}">
+          <button class="btn small primary" title="{{ _('Release laden, den Titel darin finden, mit der jetzigen Datei vergleichen') }}">{{ icon('upgrade', 14) }}{{ _("Als Upgrade prüfen") }}</button>
+        </form></td>{% else %}
+        <td><form class="pl-actions" hx-post="/add/usenet" hx-target="this" hx-swap="outerHTML">
+          <input type="hidden" name="token" value="{{ r.token }}"><input type="hidden" name="pl" value="{{ pl or '' }}">
+          <input class="inp" name="want_title" value="{{ q }}" aria-label="{{ _('Gesuchter Titel im Release') }}" title="{{ _('Dieser Titel kommt in die Playlist (das ganze Album in die Bibliothek)') }}" style="width: 170px">
+          <button class="btn small">{{ icon('arrow-down', 14) }}{{ _("Laden") }}</button>
+        </form></td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+{% elif results %}
+  <div class="table-wrap"><table class="songs stack">
+    <thead><tr><th>{{ _("Titel") }}</th><th class="opt">{{ _("Kanal") }}</th><th class="num">{{ _("Länge") }}</th><th><span class="sr-only">{{ _("Hinzufügen") }}</span></th></tr></thead>
+    <tbody>
+    {% for r in results %}
+      <tr>
+        <td><div class="t"><a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.title }}</a></div></td>
+        <td class="opt a">{{ r.channel }}</td>
+        <td class="num">{{ r.duration|dur }}</td>
+        <td><form hx-post="/add/media" hx-target="this" hx-swap="outerHTML">
+          <input type="hidden" name="url" value="{{ r.url }}"><input type="hidden" name="pl" value="{{ pl or '' }}">
+          <button class="btn small">{{ icon('plus', 14) }}{{ _("Hinzufügen") }}</button>
+        </form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+{% endif %}
+</div>

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, flash, lang_switch %}
+{% block title %}{{ _("Anmelden · Saugstube") }}{% endblock %}
+{% block content %}
+<div class="login">
+  <div class="brand login-brand">Saugstube</div>
+  {% if setup %}
+  <div class="card login-card login-setup">
+    <h1>{{ icon('lock', 20) }} {{ _("Anmeldung einrichten") }}</h1>
+    <p>{{ _("Es ist noch kein Passwort gesetzt, darum bleibt die Oberfläche gesperrt.") }}</p>
+    <p>{{ _("Trage in der .env einen Benutzernamen und ein Passwort ein und starte den Container neu:") }}</p>
+    <pre><code>SAUGSTUBE_USERNAME=admin
+SAUGSTUBE_PASSWORD=…</code></pre>
+    <p class="muted small">{{ _("Statt des Klartext-Passworts geht auch ein Hash in SAUGSTUBE_PASSWORD_HASH (erzeugt mit „docker exec -it saugstube python -m saugstube.auth“). Hinter einem Proxy mit eigener Anmeldung lässt sich der Login mit AUTH_DISABLED=true abschalten.") }}</p>
+    <div class="login-lang">{{ lang_switch('/login') }}</div>
+  </div>
+  {% else %}
+  <form class="card login-card" method="post" action="/login">
+    <h1>{{ icon('lock', 20) }} {{ _("Anmelden") }}</h1>
+    {% if error %}{{ flash(error, 'warn') }}{% endif %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="user">{{ _("Benutzername") }}</label>
+    <input id="user" name="username" type="text" autocomplete="username" value="{{ username }}" required maxlength="64"{% if not username %} autofocus{% endif %}>
+    <label for="pw">{{ _("Passwort") }}</label>
+    <input id="pw" name="password" type="password" autocomplete="current-password" required maxlength="256"{% if username %} autofocus{% endif %}>
+    <button class="btn primary">{{ icon('logout', 16) }}{{ _("Anmelden") }}</button>
+  </form>
+  <div class="login-lang">{{ lang_switch('/login') }}</div>
+  {% endif %}
+</div>
+{% endblock %}

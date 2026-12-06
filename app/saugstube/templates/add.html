@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, info %}
+{% block title %}{{ _("Hinzufügen · Saugstube") }}{% endblock %}
+{% block content %}
+<h1 class="tight">{{ _("Hinzufügen") }}</h1>
+<div class="grid pin">
+  <div class="card" style="grid-column: 1 / -1">
+    <div class="card-head"><h2>{{ _("Suchen") }}</h2>{{ info(_('YouTube und SoundCloud laden einen einzelnen Titel in die Playlist. Usenet lädt ein ganzes Release über SABnzbd: es kommt vollständig nach Saugstube-Alben (FLAC als Opus 256), der gesuchte Titel landet in der Playlist. Link: YouTube, SoundCloud oder alles, was yt-dlp kennt.')) }}</div>
+    {% if up %}<div class="flash info" role="status">{{ icon('upgrade', 16) }}<span>{{ _("Upgrade für") }} <b>{{ up.artist or up.channel }} – {{ up.title }}</b> {{ _("({0}): ein Treffer mit „Als Upgrade prüfen“ wird geladen, verglichen und erscheint als Vorschlag unter Upgrades.", Q.label(up.format, up.bitrate)) }}</span></div>{% endif %}
+    <form class="fields" hx-post="/add/search" hx-target="#add-results" hx-swap="innerHTML"{% if up %} hx-trigger="submit, load"{% endif %}>
+      {% if up %}<input type="hidden" name="up" value="{{ up.id }}">{% endif %}
+      <div class="fld"><label for="a-src">{{ _("Quelle") }}</label><select id="a-src" name="src">
+        {% for k, label in sources.items() %}<option value="{{ k }}"{{ ' selected' if k == src }}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="fld grow"><label for="a-q">{{ _("Suche oder Link") }}</label><input id="a-q" name="q" value="{{ q }}" required placeholder="{{ _('Künstler Titel') }}" autocomplete="off"></div>
+      <div class="fld"><label for="a-pl">{{ _("Ziel-Playlist") }}</label><select id="a-pl" name="pl">
+        {% for p in playlists %}<option value="{{ p.id }}"{{ ' selected' if p.id == pl }}>{{ p.name }}</option>{% endfor %}</select></div>
+      <button class="btn primary">{{ icon('search', 14) }}{{ _("Suchen") }}</button>
+    </form>
+    <div id="add-results"></div>
+  </div>
+  {% include "_downloads.html" %}
+</div>
+{% endblock %}

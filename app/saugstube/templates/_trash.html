@@ -1,0 +1,26 @@
+{% from "macros.html" import icon, info, feedback, empty, state %}
+{# Ruhige Seite: Wiederhergestellte und gerade geloeschte Zeilen bleiben ausgegraut an ihrem Platz, die Rueckmeldung steht in der
+   Zeile bzw. neben dem Knopf (nicht oben in der Karte), der Knopf "endgueltig leeren" bleibt, wo er war. #}
+{% set open_rows = trash|rejectattr('restored')|rejectattr('purged')|list %}
+<details class="card fold" id="trash" data-dk="trash"{% if flash or row_flash or purge_note %} open{% endif %}>
+  <summary><h2>{{ _("Papierkorb") }}</h2><span class="muted small">{{ _("{0} Dateien · nach {1} Tagen endgültig weg", open_rows|length, trash_days) }}</span></summary>
+  {{ feedback(flash) }}
+  {% if trash %}
+  <div class="table-wrap" data-scroll-rows="10"><table class="songs stack">
+    <thead><tr><th>{{ _("Datei") }}</th><th>{{ _("Grund") }}</th><th class="opt">{{ _("Gelöscht") }}</th><th><span class="sr-only">{{ _("Aktion") }}</span></th></tr></thead>
+    <tbody>{% for r in trash %}
+      {% set settled = r.restored or r.purged %}
+      <tr id="trash-{{ r.id }}" data-anchor class="{{ 'trash-done' if settled }}{{ ' just' if just == r.id }}"><td><div class="t">{{ r.artist ~ ' – ' ~ r.title if r.title else r.orig_path.split('/')[-1] }}</div><div class="m">{{ r.orig_path }}</div></td>
+        <td class="m">{{ r.reason or '' }}</td>
+        <td class="opt m">{{ _("{0} · weg {1}", r.deleted|local, r.purge_after|local('%d.%m.')) }}</td>
+        <td class="trash-act">
+          <button class="btn small quiet" hx-post="/trash/{{ r.id }}/restore" hx-target="#trash" hx-swap="outerHTML"{% if settled %} disabled aria-hidden="true"{% endif %}>{{ icon('retry', 14) }}{{ _("Wiederherstellen") }}</button>
+          {%- if r.purged %}<span class="up-state-over">{{ state('ok', 'ok', _('gelöscht')) }}</span>
+          {%- elif r.restored %}<span class="up-state-over">{{ state('ok', 'ok', _('wiederhergestellt')) }}</span>
+          {%- elif just == r.id and row_flash %}<span class="note small up-row-note {{ row_flash[1] }}">{{ row_flash[0] }}</span>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <div class="pl-actions" style="margin-top: 10px">{% if purge_note %}<span class="note {{ purge_note[1] }}">{{ purge_note[0] }}</span>{% endif %}
+    <button class="btn small quiet" hx-post="/trash/purge" hx-target="#trash" hx-swap="outerHTML" hx-confirm="{{ _('Alle {0} Dateien endgültig löschen?', open_rows|length) }}"{% if not open_rows %} disabled{% endif %}>{{ icon('trash', 14) }}{{ _("Jetzt endgültig leeren") }}</button></div>
+  {% else %}{{ empty(_('Papierkorb ist leer.'), 'ok', True) }}{% endif %}
+</details>

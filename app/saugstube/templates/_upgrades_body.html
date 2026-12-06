@@ -1,0 +1,138 @@
+{% from "macros.html" import icon, info, feedback, qstrand, state, empty %}
+{# Nachladen per Morphing (idiomorph): nur Geaendertes wird angefasst; Hoerproben laufen weiter, Haekchen bleiben
+   (saugstube.js laesst "checked" beim Morphing unangetastet). Jede Kachel hat in allen Zustaenden denselben Aufbau.
+   Vorschläge: Jetzt gegen Vorschlag, Prüfungen, Hörproben, Ersetzen / Ablehnen / Nie mehr. Lädt sich bei Änderungen neu (Ereignis "upgrades"); neue Vorschläge erst über den Hinweis „anzeigen“ (data-hold). #}
+{% macro undo_btn(u) -%}
+<button class="btn small quiet" hx-post="/upgrades/{{ u.id }}/undo" hx-target="#up-body" hx-swap="outerHTML"
+  hx-confirm="{{ _('Upgrade rückgängig machen? Die alte Datei kommt aus dem Papierkorb zurück, die neue bleibt im Album.') }}"
+  title="{{ _('Alte Datei aus dem Papierkorb zurückholen (bis {0} Tage nach dem Ersetzen)', settings.trash_days) }}">{{ icon('retry', 14) }}{{ _("Rückgängig") }}</button>
+{%- endmacro %}
+{% set busy = loading or (ready|selectattr('status', 'equalto', 'replacing')|list) or (scan and scan.running) %}
+<div id="up-body" hx-get="/upgrades" hx-trigger="saug:refresh" hx-swap="outerHTML" data-morph data-topic="upgrades">
+<div class="card" id="up-scan" data-anchor style="margin-bottom: var(--gap)">
+  <div class="card-head"><h2>{{ _("Upgrade-Scan") }}</h2>
+    <span class="pl-actions">
+      {% if n_clean %}<button class="btn small primary" hx-post="/upgrades/replace-clean" hx-target="#up-body" hx-swap="outerHTML"
+        hx-confirm="{{ _('{0} Vorschläge ohne Abweichung ersetzen?', n_clean) }}" title="{{ _('Fingerabdruck passt, Spektrum unauffällig, Länge ±5 s') }}">{{ icon('ok', 14) }}{{ _("Alle {0} ohne Abweichung ersetzen", n_clean) }}</button>{% endif %}
+      {% if n_done %}<button class="btn small quiet" data-clears hx-post="/upgrades/clear-done" hx-target="#up-body" hx-swap="outerHTML"
+        title="{{ _('Ersetzte und abgelehnte Kacheln aus der Liste nehmen (bleiben unter „Erledigt“)') }}">{{ icon('close', 14) }}{{ _("{0} Erledigte wegräumen", n_done) }}</button>{% endif %}
+      <button class="btn small" hx-post="/upgrades/scan" hx-target="#up-body" hx-swap="outerHTML"{% if scan and scan.running %} disabled{% endif %}
+        title="{{ _('Alle fälligen Titel suchen (der tägliche Lauf nimmt nur {0})', batch) }}">{{ icon('search', 14) }}{{ _("Jetzt scannen") }}</button>
+      <button class="btn small quiet" hx-post="/upgrades/rescan" hx-target="#up-body" hx-swap="outerHTML"{% if scan and scan.running %} disabled{% endif %}
+        hx-confirm="{{ _('Alle {0} noch nicht verbesserten Titel neu suchen, auch die schon gesuchten? Das dauert und fragt alle Indexer ab.', candidates) }}"
+        title="{{ _('Alle Titel unter MP3 320 erneut suchen, auch die in den letzten {0} Tagen gesuchten', settings.upgrade_recheck_days) }}">{{ icon('retry', 14) }}{{ _("Alle neu scannen") }}</button>
+    </span>
+  </div>
+  {{ feedback(flash) }}
+  {% if scan and scan.running %}
+    <div class="progress{{ ' indeterminate' if scan.progress is none }}" role="progressbar" aria-label="{{ _('Upgrade-Scan') }}"><span style="width: {{ ((scan.progress or 0) * 100)|round|int }}%"></span></div>
+    <div class="progress-meta"><span>{{ state('wait', 'wait', _('läuft')) }} {{ scan.message or '' }}</span>
+      <span>{{ _("seit {0}", scan.started|since) }} <button class="btn small quiet" hx-post="/upgrades/scan/cancel" hx-target="#up-body" hx-swap="outerHTML">{{ icon('stop', 12) }}{{ _("Abbrechen") }}</button></span></div>
+  {% elif scan and scan.finished %}
+    <div class="detail">
+      {%- if scan.status == 'error' %}{{ state('error', 'error', _('Letzter Scan fehlgeschlagen')) }}{% elif scan.status == 'cancelled' %}{{ state('warn', 'warn', _('Letzter Scan abgebrochen')) }}{% else %}{{ state('ok', 'ok', _('Letzter Scan fertig')) }}{% endif %}
+      <span class="muted">{{ scan.finished|ago }} · {{ scan.message }}</span></div>
+  {% endif %}
+  <div class="facts" style="margin-top: 8px">
+    <span><b>{{ candidates }}</b> {{ _("Titel unter MP3 320") }} {{ info(_('YouTube/SoundCloud-Titel der Stufen Opus und AAC 160. Je Lauf (täglich) höchstens {0} Titel, weil jede Suche alle Indexer abfragt (API-Limits); geprüfte Titel erst nach UPGRADE_RECHECK_DAYS Tagen wieder.', batch)) }}</span>
+    <span>{% if never_checked %}<b>{{ never_checked }}</b> {{ _("noch nie gesucht") }}{{ info(_('Der tägliche Lauf sucht {0} Titel, „Jetzt scannen“ alle fälligen.', batch)) }}{% else %}{{ _("alle mindestens einmal gesucht") }}{% endif %}</span>
+    <span><b>{{ ready|length }}</b> {{ _('Vorschlag') if ready|length == 1 else _('Vorschläge') }}</span>
+    {% set n_loading = loading|rejectattr('done')|list|length %}
+    {% if n_loading %}<span><b>{{ n_loading }}</b> {{ _("laden") }}</span>{% endif %}
+    {% if scan and scan.next_run and not scan.running %}<span class="muted small">{{ _("nächster Lauf {0}", scan.next_run|local) }}</span>{% endif %}
+  </div>
+</div>
+
+{% if ready %}
+{% set open_ready = ready|selectattr('status', 'equalto', 'ready')|rejectattr('done')|list %}
+{% if open_ready|length > 1 %}
+<div class="sel-bar up-sel" id="up-sel">
+  <label class="small"><input type="checkbox" id="upc-all" hx-preserve="true" aria-label="{{ _('Alle Vorschläge auswählen') }}"
+    onclick="document.querySelectorAll('#up-body input[name=ids]').forEach(c => c.checked = this.checked)"> {{ _("alle auswählen") }}</label>
+  <span class="pl-actions">
+    <button class="btn small primary" hx-post="/upgrades/selected/replace" hx-include="#up-body input[name=ids]:checked" hx-target="#up-body" hx-swap="outerHTML" data-optimistic-sel="{{ _('wird ersetzt') }}"
+      hx-confirm="{{ _('Alle ausgewählten Vorschläge ersetzen? Auch solche mit Abweichungen (gelb markiert) werden ersetzt.') }}">{{ icon('ok', 14) }}{{ _("Ausgewählte ersetzen") }}</button>
+    <button class="btn small quiet" hx-post="/upgrades/selected/reject" hx-include="#up-body input[name=ids]:checked" hx-target="#up-body" hx-swap="outerHTML" data-optimistic-sel="abgelehnt">{{ _("Ausgewählte ablehnen") }}</button>
+    <button class="btn small quiet" hx-post="/upgrades/selected/reject" hx-vals='{"never": "1"}' hx-include="#up-body input[name=ids]:checked" hx-target="#up-body" hx-swap="outerHTML" data-optimistic-sel="nie mehr"
+      title="{{ _('Für die ausgewählten Titel nie mehr suchen') }}">{{ _("Ausgewählte nie mehr") }}</button>
+  </span>
+</div>
+{% endif %}
+<div class="newhint" data-hint-for="up-list" hidden></div>
+<ul class="list up-list" id="up-list" data-hold="{{ _('Vorschlag|Vorschläge') }}">
+{% for u in ready %}
+  <li class="card{{ ' just' if just == u.id }}{{ ' done' if u.done }}" id="up-{{ u.id }}" data-anchor>
+    {% if u.status != 'ready' or u.done %}<span class="up-check" aria-hidden="true"></span>{% else %}<input class="up-check" type="checkbox" name="ids" value="{{ u.id }}" id="upc-{{ u.id }}" hx-preserve="true" aria-label="{{ _('{0} – {1} auswählen', u.artist, u.title) }}"{{ ' data-clean' if u.clean }}>{% endif %}
+    <div class="grow">
+      <div class="title">{{ u.artist }} – {{ u.title }} <span class="muted small">· {{ u.playlist }}</span></div>
+      <div class="up-state">{% if u.status == 'replacing' %}<div class="progress indeterminate" role="progressbar" aria-label="{{ _('Wird ersetzt') }}"><span></span></div>{% endif %}</div>
+      <div class="up-compare">
+        <div><span class="fld-label">{{ _("Jetzt") }}</span><span class="qcell">{{ qstrand(u.old_level) }}<span class="m">{{ u.old_label }}</span></span>
+          {% if u.preview_old %}<audio controls preload="none" src="/previews/{{ u.preview_old }}" id="aud-{{ u.id }}-old" aria-label="{{ _('Hörprobe jetzt') }}"></audio>{% endif %}</div>
+        <div><span class="fld-label">{{ _("Vorschlag") }}</span><span class="qcell">{{ qstrand(u.new_level) }}<span class="m">{{ u.new_label }}</span></span>
+          {% if u.preview_new %}<audio controls preload="none" src="/previews/{{ u.preview_new }}" id="aud-{{ u.id }}-new" aria-label="{{ _('Hörprobe Vorschlag') }}"></audio>{% endif %}</div>
+      </div>
+      <div class="facts small">
+        {% if u.fp_score is not none %}<span class="{{ 'ok' if u.fp_score >= fp_ok else 'warn' }}" title="{{ _('Chromaprint: Anteil gleicher Bits bei bester Verschiebung, ab {0} % gleiche Aufnahme', (fp_ok * 100)|int) }}">{{ _("Fingerabdruck") }} <b>{{ (u.fp_score * 100)|round|int }} %</b></span>
+        {% else %}<span class="warn">{{ _("Fingerabdruck") }} <b>?</b></span>{% endif %}
+        {% if u.cutoff_khz %}<span class="{{ 'warn' if u.suspect else 'ok' }}" title="{{ _('Höchste Frequenz mit Inhalt (Abfall {0} dB)', u.drop_db) }}">{{ _("Spektrum") }} <b>{{ _("{0} kHz", u.cutoff_khz) }}</b>{{ _(' · vermutlich aus MP3') if u.suspect }}</span>{% endif %}
+        {% if u.len_diff is not none %}<span class="{{ 'ok' if u.len_diff|abs <= 5 else 'warn' }}">{{ _("Länge") }} <b>{{ '%+.0f'|format(u.len_diff) }} s</b></span>{% endif %}
+      </div>
+      <div class="detail muted">{{ u.release }}{% if u.message and u.status == 'ready' and 'fehlgeschlagen' in u.message %} · <span class="warn">{{ u.message|st }}</span>{% endif %}</div>
+      {% if just == u.id and row_flash %}<div class="note small up-row-note {{ row_flash[1] }}">{{ row_flash[0] }}</div>{% endif %}
+    </div>
+    {# Gleicher Aufbau in jedem Zustand (Ruhe-Audit 2026-11-12): die drei Knoepfe bleiben, im Zustand "entschieden" bzw.
+       "wird ersetzt" gesperrt und unsichtbar, der Zustand liegt darueber. Sonst wurde die Kachel auf dem Handy kuerzer
+       (Knoepfe brechen um, der Zustand nicht) und die naechste rueckte unter den Finger. #}
+    {% set settled = u.done or u.status == 'replacing' %}
+    <div class="pl-actions up-actions{{ ' is-state' if settled }}">
+      <button class="btn small{{ ' primary' if u.clean }}" hx-post="/upgrades/{{ u.id }}/replace" hx-target="#up-body" hx-swap="outerHTML" data-optimistic="{{ _('wird ersetzt') }}"
+        {% if not u.clean %}hx-confirm='{{ _("Die Prüfungen zeigen Abweichungen. Trotzdem ersetzen?") }}'{% endif %}{% if settled %} disabled aria-hidden="true"{% endif %}>{{ icon('ok', 14) }}{{ _("Ersetzen") }}</button>
+      <button class="btn small quiet" hx-post="/upgrades/{{ u.id }}/reject" hx-target="#up-body" hx-swap="outerHTML" data-optimistic="abgelehnt"{% if settled %} disabled aria-hidden="true"{% endif %}>{{ _("Ablehnen") }}</button>
+      <button class="btn small quiet" hx-post="/upgrades/{{ u.id }}/reject" hx-vals='{"never": "1"}' hx-target="#up-body" hx-swap="outerHTML" data-optimistic="nie mehr" title="{{ _('Für diesen Titel nie mehr suchen') }}"{% if settled %} disabled aria-hidden="true"{% endif %}>{{ _("Nie mehr") }}</button>
+      {% if u.done %}<span class="up-state-over">{{ state('ok', 'ok', {'replaced': 'ersetzt', 'rejected': 'abgelehnt', 'never': _('nie mehr'), 'undone': _('rückgängig')}[u.status]) }}{% if u.undo %}{{ undo_btn(u) }}{% endif %}</span>
+      {% elif u.status == 'replacing' %}<span class="up-state-over">{{ state('wait', 'wait', _('wird ersetzt')) }}</span>{% endif %}
+    </div>
+  </li>
+{% endfor %}
+</ul>
+{% elif not loading %}
+<div class="card">{{ empty(_('Keine offenen Vorschläge.'), 'ok', True) }}</div>
+{% endif %}
+
+{% if loading %}
+<div class="card" style="margin-top: var(--gap)">
+  <div class="card-head"><h2>{{ _("Kandidaten laden") }}</h2>{{ info(_('Geladen wird das ganze Release; danach sucht Saugstube den Titel darin und prüft Fassung und Qualität. Verworfene bleiben 15 Minuten mit Grund hier stehen, danach unter „Erledigt“; der nächste Kandidat wird sofort gesucht.')) }}</div>
+  <ul class="list" id="upl-list" data-hold="{{ _('Kandidat|Kandidaten') }}" data-hold-show-new>{% for u in loading %}
+    <li id="upl-{{ u.id }}" data-anchor{% if u.done %} class="done"{% endif %}><div class="grow"><div class="title">{{ u.artist }} – {{ u.title }}</div>
+      <div class="progress{{ ' indeterminate' if not u.done and u.progress is none }}{{ ' idle' if u.done }}"><span style="width: {{ ((u.progress or 0) * 100)|round|int if not u.done else 0 }}%"></span></div>
+      <div class="progress-meta"><span>{{ u.release }}</span><span>{% if u.done %}{{ state('warn', 'warn', _('verworfen: {0}', u.message|st or '') if u.status == 'nomatch' else _('fehlgeschlagen: {0}', u.message or '')) }}{% else %}{{ u.dl_message or '' }}{% endif %}</span></div></div></li>
+  {% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if misses %}
+<details class="card fold" data-dk="up-misses" style="margin-top: var(--gap)" id="up-misses">
+  <summary><h2>{{ _("Ohne Treffer") }}</h2><span class="muted small">{{ misses|length }}{{ '+' if misses|length >= 200 }}</span>
+    {{ info(_('Titel, für die die letzte Suche nichts Passendes fand, mit Grund. „Selbst suchen“ öffnet die Usenet-Suche; ein dort gewähltes Release wird wie ein Vorschlag geladen und geprüft.')) }}</summary>
+  <ul class="list">{% for m in misses %}
+    <li id="upm-{{ m.id }}" data-anchor><div class="grow"><div class="detail">{{ qstrand(m.level) }} {{ m.artist or m.channel }} – {{ m.title }}</div>
+      <div class="detail muted small">{{ m.upgrade_note|st }}</div></div>
+      <a class="btn small quiet" href="/add?src=usenet&amp;up={{ m.id }}" title="{{ _('Usenet-Suche mit „{0}“ öffnen', m.query) }}">{{ icon('search', 14) }}{{ _("Selbst suchen") }}</a></li>
+  {% endfor %}</ul>
+</details>
+{% endif %}
+
+{% if recent %}
+<details class="card fold" data-dk="up-recent" style="margin-top: var(--gap)">
+  <summary><h2>{{ _("Erledigt") }}</h2><span class="muted small">{{ recent|length }}</span></summary>
+  <ul class="list">{% for u in recent %}
+    <li id="upr-{{ u.id }}" data-anchor{% if just == u.id %} class="just"{% endif %}><div class="grow"><div class="detail">{{ u.artist }} – {{ u.title }}</div>
+      <div class="detail muted">{{ {'replaced': _('ersetzt'), 'rejected': _('abgelehnt'), 'never': _('nie mehr'), 'nomatch': _('nicht im Release'), 'failed': _('fehlgeschlagen'), 'undone': _('rückgängig gemacht')}[u.status] }} · {{ u.release }}{% if u.message and u.status in ('nomatch', 'failed', 'undone') %} · {{ u.message|st }}{% endif %}</div>
+      {% if just == u.id and row_flash %}<div class="note small up-row-note {{ row_flash[1] }}">{{ row_flash[0] }}</div>{% endif %}</div>
+      <span class="pl-actions">{% if u.undo %}{{ undo_btn(u) }}
+      {% elif u.status == 'undone' %}{{ state('ok', 'ok', _('rückgängig')) }}{% endif %}</span></li>
+  {% endfor %}</ul>
+</details>
+{% endif %}
+</div>

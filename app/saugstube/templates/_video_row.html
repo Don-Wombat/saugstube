@@ -1,0 +1,19 @@
+{% from "macros.html" import icon, state, feedback %}
+<tr id="v-{{ x.id }}"{% if just %} class="just"{% endif %} data-anchor>
+  <td class="poster"><img src="/poster/{{ kind }}/{{ x.id }}" alt="" loading="lazy" width="46" height="69" onerror="this.style.visibility='hidden'"></td>
+  <td class="ti"><div class="t">{{ x.title }}{% if x.year %} <span class="muted">({{ x.year }})</span>{% endif %}</div>
+    <div class="m">{% if kind == 'series' %}{{ x.network or '' }}{% if x.seasons %} {{ _("· {0} Staffeln", x.seasons) }}{% endif %}{% if x.ended %} {{ _("· beendet") }}{% elif x.next %} {{ _("· nächste Folge {0}", x.next|local('%d.%m.')) }}{% endif %}{% else %}{{ x.overview[:120] }}{% if x.overview|length > 120 %}…{% endif %}{% endif %}</div>
+    {% if flash %}{{ feedback(flash) }}{% endif %}</td>
+  <td class="st">{% if x.status == 'vorhanden' %}{{ state('ok', 'ok', _('vorhanden')) }}{% elif x.status == 'fehlt' %}{{ state('warn', 'wait', _('fehlt')) }}{% elif x.status == 'unveröffentlicht' %}{{ state('info', 'wait', _('unveröffentlicht')) }}{% else %}{{ state('unknown', 'bell-off', _('nicht überwacht')) }}{% endif %}</td>
+  <td class="opt m">{% if kind == 'movie' %}{{ x.quality or '–' }}{% else %}{{ x.have }}/{{ x.total }}{% endif %}</td>
+  <td class="num opt">{{ x.size|gb if x.size else '–' }}</td>
+  <td class="act"><div class="pl-actions">
+    {% if x.status != 'vorhanden' and x.monitored %}<button class="btn small quiet icon-only" hx-post="/video/{{ tab }}/{{ x.id }}/search" hx-target="#v-{{ x.id }}" hx-swap="outerHTML" title="{{ _('Jetzt suchen') }}" aria-label="{{ _('{0} suchen', x.title) }}">{{ icon('search', 14) }}</button>{% endif %}
+    <button class="btn small quiet icon-only" hx-post="/video/{{ tab }}/{{ x.id }}/monitor" hx-vals='{"on": "{{ '0' if x.monitored else '1' }}"}' hx-target="#v-{{ x.id }}" hx-swap="outerHTML"
+            title="{{ _('Nicht mehr überwachen') if x.monitored else _('Überwachen (fehlende Teile laden)') }}" aria-label="{{ _('Überwachen umschalten') }}">{{ icon('bell-off' if x.monitored else 'alerts', 14) }}</button>
+    <button class="btn small quiet icon-only" hx-post="/video/{{ tab }}/{{ x.id }}/delete" hx-target="#v-{{ x.id }}" hx-swap="outerHTML"
+            hx-confirm='{{ _("„{0}“ aus {1} entfernen? Die Dateien bleiben liegen.", x.title, 'Radarr' if kind == 'movie' else 'Sonarr') }}' title="{{ _('Entfernen (Dateien bleiben)') }}" aria-label="{{ _('{0} entfernen', x.title) }}">{{ icon('trash', 14) }}</button>
+    {% if x.size %}<button class="btn small quiet icon-only danger" hx-post="/video/{{ tab }}/{{ x.id }}/delete" hx-vals='{"files": "1"}' hx-target="#v-{{ x.id }}" hx-swap="outerHTML"
+            hx-confirm="{{ _('„{0}“ entfernen UND alle Dateien ({1}) endgültig löschen?', x.title, x.size|gb) }}" title="{{ _('Entfernen und Dateien löschen') }}" aria-label="{{ _('{0} samt Dateien löschen', x.title) }}">{{ icon('close', 14) }}</button>{% endif %}
+  </div></td>
+</tr>

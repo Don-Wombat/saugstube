@@ -1,0 +1,4 @@
+{% from "macros.html" import icon %}
+{# Antwort auf "Auswahl löschen": Hinweis an Stelle des Knopfs, die gelöschten Zeilen kommen out-of-band ausgegraut zurück. #}
+<span class="note{{ '' if ok else ' warn' }} just" role="status" title="{{ text }}">{{ icon('ok' if ok else 'warn', 14) }} {{ text }}</span>
+{% if rows %}<template>{% for t in rows %}{% with deleted=True, trash_id=t._trash, oob=True, rownote=t._note %}{% include "_song_row.html" %}{% endwith %}{% endfor %}</template>{% endif %}

@@ -1,0 +1,18 @@
+{% from "macros.html" import icon %}
+{# Entdecken: Kachel eines Regals. Status kommt aus der Bibliothek (Radarr/Sonarr/Songs) und wird nach "Hinzufügen" per
+   Ereignis saug:disc-status auf allen Kacheln mit derselben data-key nachgezogen (saugstube.js), ohne Nachladen. #}
+{% macro card(x, sh, kind, status, hidden, badge) -%}
+{% set st = (status.get(x.key) or {}).get('st') %}
+{% set b = badge(kind, st) if kind != 'music' else (('vorhanden', 'have') if st else None) %}
+{% set img = x.cover if kind == 'music' else x.poster %}
+<button type="button" class="dcard{{ ' sq' if kind == 'music' }}{{ ' gone' if x.key in hidden }}" id="dc-{{ sh.id }}-{{ x.key }}" data-anchor
+  data-key="{{ x.key }}"{% if x.prov %} data-prov="{{ x.prov|join('|') }}"{% endif %}
+  hx-get="/entdecken/d/{{ x.key }}" hx-target="#disc-detail" hx-swap="innerHTML" title="{{ x.title }}{% if x.artist %} – {{ x.artist }}{% endif %}">
+  <span class="dpic"><span class="dph">{{ x.title }}</span>{% if img %}<img src="/poster/remote?u={{ img|urlencode }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}
+    <span class="dbadge {{ b[1] if b }}"{% if not b %} hidden{% endif %}>{{ b[0] if b }}</span>
+    {%- if x.rank %}<span class="drank">{{ x.rank }}</span>{% endif %}</span>
+  <span class="dt">{{ x.title }}</span>
+  <span class="dm">{% if kind == 'music' %}{{ x.artist }}{% if x.n and x.n > 1 %} {{ _("· {0}× passend", x.n) }}{% endif %}
+    {%- elif x.note %}{{ x.note }}{% else %}{{ x.year or '' }}{% if x.rating %} · ★ {{ x.rating|dec1 }}{% endif %}{% endif %}</span>
+</button>
+{%- endmacro %}

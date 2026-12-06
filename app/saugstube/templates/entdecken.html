@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty, feedback %}
+{% from "_disc_macros.html" import card %}
+{% set names = {'filme': _('Filme'), 'serien': _('Serien'), 'musik': _('Musik')} %}
+{% block title %}{{ _("{0} entdecken · Saugstube", names[tab]) }}{% endblock %}
+{% block content %}
+<div class="disc-head">
+  <h1 class="tight">{{ _("{0} entdecken", names[tab]) }}</h1>
+  {% set shown = at %}{% include "_disc_stand.html" %}
+</div>
+{% if not configured %}
+  <div class="card">{{ empty(_('TMDB ist nicht eingerichtet: TMDB_TOKEN in der .env eintragen (themoviedb.org › Einstellungen › API, „API Read Access Token“).'), 'unknown', True) }}</div>
+{% elif not shelves %}
+  <div class="card">{{ empty(_('Noch keine Vorschläge. Der erste Abgleich läuft kurz nach dem Start von selbst, oder „Jetzt abgleichen“.') if not running else _('Der erste Abgleich läuft, gleich erscheint oben der Hinweis.'), 'wait' if running else 'info', True) }}</div>
+{% else %}
+  {% if spot %}{% set img = spot.cover if kind == 'music' else spot.backdrop %}
+  <section class="dspot{{ ' sq' if kind == 'music' }}" id="dspot" data-anchor>
+    {% if img %}<img class="dspot-img" src="/poster/remote?u={{ img|urlencode }}" alt="" onerror="this.remove()">{% endif %}
+    <div class="dspot-txt">
+      <div class="dspot-k">{{ _('Bester Vorschlag aus') if kind == 'music' else _('Tipp aus') }} „{{ spot_from }}“</div>
+      <h2>{{ spot.title }}</h2>
+      <div class="dspot-meta">{% if kind == 'music' %}{{ spot.artist }}{% if spot.seeds %} {{ _("· passt zu {0}", spot.seeds[:3]|join(', ')) }}{% endif %}{% else %}{{ spot.year or '' }}{% if spot.rating %} · ★ {{ spot.rating|dec1 }}{% endif %}{% endif %}</div>
+      {% if spot.overview %}<p>{{ spot.overview|truncate(230) }}</p>{% endif %}
+      <button type="button" class="btn primary" hx-get="/entdecken/d/{{ spot.key }}" hx-target="#disc-detail" hx-swap="innerHTML">{{ icon('plus', 14) }}{{ _("Details und hinzufügen") }}</button>
+    </div>
+  </section>
+  {% endif %}
+  {% for sh in shelves %}
+  <section class="dshelf" id="sh-{{ sh.id }}">
+    <div class="dshelf-head">
+      <h2>{{ sh.title }}</h2><span class="dshelf-src">{{ sh.src }}</span>
+      {% if sh.chips %}<span class="dchips" role="group" aria-label="{{ _('Anbieter') }}">
+        <button type="button" class="dchip" data-prov="" aria-pressed="true">{{ _("Alle") }}</button>
+        {%- for c in sh.chips %}<button type="button" class="dchip" data-prov="{{ c }}" aria-pressed="false">{{ c }}</button>{% endfor %}</span>{% endif %}
+      <span class="dshelf-arr"><button type="button" class="btn small quiet icon-only" data-shelf-scroll="-1" aria-label="{{ _('Zurück blättern') }}">‹</button><button type="button" class="btn small quiet icon-only" data-shelf-scroll="1" aria-label="{{ _('Weiter blättern') }}">›</button></span>
+    </div>
+    <div class="drow" id="row-{{ sh.id }}">{% for x in sh['items'] %}{{ card(x, sh, kind, status, hidden, badge) }}{% endfor %}</div>
+  </section>
+  {% endfor %}
+  {% if errors %}<details class="disc-errors"><summary class="muted small">{{ _("1 Regal beim letzten Abgleich nicht geladen") if errors|length == 1 else _("{0} Regale beim letzten Abgleich nicht geladen", errors|length) }}</summary>
+    <ul class="small muted">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></details>{% endif %}
+{% endif %}
+{% if kind != 'music' %}<p class="disc-credit">{{ _("Diese Seite nutzt die TMDB-API, ist aber nicht von TMDB unterstützt oder zertifiziert. Streaming-Angaben: JustWatch über TMDB.") }}</p>
+{% else %}<p class="disc-credit">{{ _("Vorschläge: Radio von YouTube Music zu Titeln deiner Playlists, Charts von Deezer. Vorhandene Songs und „Gefällt nicht“ fallen beim nächsten Abgleich heraus.") }}</p>{% endif %}
+<aside class="disc-panel" id="disc-panel" hidden aria-label="Details">
+  <div id="disc-detail"></div>
+</aside>
+{% endblock %}

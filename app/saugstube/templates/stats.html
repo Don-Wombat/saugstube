@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, info, qstrand, empty, state %}
+{% block title %}{{ _("Statistik · Saugstube") }}{% endblock %}
+{% block content %}
+<h1 class="tight">{{ _("Statistik") }}</h1>
+{% macro bar(label, value, max, text=None) -%}
+<div class="hbar" title="{{ label }}: {{ text or value }}"><span class="hbar-l">{{ label }}</span><span class="hbar-t"><span style="width: {{ (100 * value / (max or 1))|round(1) }}%"></span></span><span class="hbar-v">{{ text or value }}</span></div>
+{%- endmacro %}
+<div class="grid pin">
+  <div class="card">
+    <div class="card-head"><h2>{{ _("Titel je Quelle") }}</h2></div>
+    {% for k, n in st.sources %}{{ bar(k, n, max_src) }}{% else %}{{ empty(_('Noch keine Titel.'), 'ok', True) }}{% endfor %}
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>{{ _("Speicher") }}</h2>{{ info(_('Playlists aus der Datenbank (Dateigröße je Titel); ganze Alben unter Saugstube-Alben zählen dort nicht mit.')) }}</div>
+    {% for p in st.playlists %}{{ bar(p.name, p.bytes, max_bytes, p.bytes|gb ~ ' · ' ~ _('{0} Titel', p.n)) }}{% endfor %}
+    {% if st.albums.n or st.downloads_failed %}<div class="facts" style="margin-top: 8px">
+      {% if st.albums.n %}<span><b>{{ st.albums.n }}</b> {{ _("Alben") }}</span><span><b>{{ st.albums.files }}</b> {{ _("Albumtitel") }}</span>{% endif %}
+      {% if st.downloads_failed %}<span class="warn"><b>{{ st.downloads_failed }}</b> {{ _("Downloads fehlgeschlagen") }}</span>{% endif %}</div>{% endif %}
+  </div>
+  {% if st.reasons %}
+  <div class="card">
+    <div class="card-head"><h2>{{ _("Ohne Quelle: Gründe") }}</h2><a href="/songs?view=fehlt">{{ _("Ansehen") }}</a></div>
+    {% for k, n in st.reasons %}{{ bar(k, n, max_reason) }}{% endfor %}
+  </div>
+  {% endif %}
+  {% if st.months %}
+  <div class="card">
+    <div class="card-head"><h2>{{ _("Upgrades je Monat") }}</h2></div>
+    <div class="table-wrap"><table data-keep-table><thead><tr><th>{{ _("Monat") }}</th><th class="num">{{ _("ersetzt") }}</th><th class="num">{{ _("abgelehnt") }}</th></tr></thead>
+      <tbody>{% for m in st.months %}<tr><td class="mono">{{ m.month }}</td><td class="num">{{ m.replaced }}</td><td class="num">{{ m.rejected }}</td></tr>{% endfor %}</tbody></table></div>
+  </div>
+  {% endif %}
+</div>
+
+<section class="sec" id="duplikate" style="margin-top: var(--gap)">
+{% include "_dups.html" %}
+</section>
+
+<section class="sec" id="papierkorb" style="margin-top: var(--gap)">
+{% include "_trash.html" %}
+</section>
+{% endblock %}

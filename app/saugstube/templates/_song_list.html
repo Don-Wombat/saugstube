@@ -1,0 +1,38 @@
+{% from "macros.html" import icon, qstrand, empty %}
+<div id="song-list">
+{% if not rows %}
+  {{ empty(_('Keine Titel für diese Auswahl.') if (f.q or f.pl or f.src or f.ql) else (_('Alle Titel haben eine Quelle.') if view == 'fehlt' else _('Noch keine Titel.')), 'ok', True) }}
+{% elif view in ('fehlt', 'ausgeblendet') %}
+  <div class="table-wrap"><table class="songs stack">
+    <thead><tr><th>{{ _("Titel") }}</th><th class="opt">Playlist</th><th>{{ _("Grund") }}</th><th>{{ _("Eigene Quelle") }}</th></tr></thead>
+    <tbody>{% for t in rows %}{% include "_missing_row.html" %}{% endfor %}</tbody>
+  </table></div>
+{% else %}
+  <div class="sel-bar">
+    <button class="btn small quiet" hx-post="/songs/upgrade" hx-include="#song-list input[name=ids]:checked" hx-target="#sel-note" hx-swap="innerHTML"
+            title="{{ _('Ausgewählte Titel im nächsten Upgrade-Scan suchen (auch früher abgelehnte)') }}">{{ icon('upgrade', 14) }}{{ _("Upgrade für Auswahl suchen") }}</button>
+    <button class="btn small quiet" hx-post="/songs/delete" hx-include="#song-list input[name=ids]:checked" hx-target="#sel-note" hx-swap="innerHTML"
+            hx-confirm="{{ _('Ausgewählte Titel löschen? Die Dateien liegen {0} Tage im Papierkorb.', settings.trash_days) }}"
+            title="{{ _('Ausgewählte Titel löschen (Papierkorb)') }}">{{ icon('trash', 14) }}{{ _("Auswahl löschen") }}</button>
+    {# Rueckmeldung neben den Knoepfen statt an ihrer Stelle: beide bleiben fuer weitere Auswahlen bedienbar (Review 2026-12-06) #}
+    <span class="sel-note" id="sel-note" role="status"></span>
+  </div>
+  <div class="table-wrap"><table class="songs" data-sortable>
+    <thead><tr><th class="sel"><input type="checkbox" aria-label="{{ _('Alle auf dieser Seite auswählen') }}" onclick="this.closest('table').querySelectorAll('tbody input[name=ids]').forEach(c => c.checked = this.checked)"></th><th>{{ _("Titel") }}</th><th class="opt">Playlist</th><th>{{ _("Quelle") }}</th><th>{{ _("Qualität") }}</th><th class="num">{{ _("Länge") }}</th><th class="opt">{{ _("Hinzugefügt") }}</th><th><span class="sr-only">{{ _("Aktionen") }}</span></th></tr></thead>
+    <tbody>
+    {% for t in rows %}{% include "_song_row.html" %}{% endfor %}
+    </tbody>
+  </table></div>
+{% endif %}
+{% if total > per %}
+  {% set pages = (total + per - 1) // per %}
+  {% set qs = 'view=' ~ view ~ ('&q=' ~ f.q|urlencode if f.q) ~ ('&pl=' ~ f.pl if f.pl) ~ ('&src=' ~ f.src if f.src) ~ ('&ql=' ~ f.ql if f.ql is not none) %}
+  <div class="pager muted small mono">
+    <span>{{ _("{0}–{1} von {2}", (f.page - 1) * per + 1, [f.page * per, total]|min, total) }}</span>
+    <span class="pl-actions">
+      {% if f.page > 1 %}<a class="btn small quiet" href="/songs?{{ qs }}&amp;page={{ f.page - 1 }}" hx-get="/songs?{{ qs }}&amp;page={{ f.page - 1 }}" hx-target="#song-list" hx-swap="outerHTML" hx-push-url="true">{{ _("Zurück") }}</a>{% endif %}
+      {% if f.page < pages %}<a class="btn small quiet" href="/songs?{{ qs }}&amp;page={{ f.page + 1 }}" hx-get="/songs?{{ qs }}&amp;page={{ f.page + 1 }}" hx-target="#song-list" hx-swap="outerHTML" hx-push-url="true">{{ _("Weiter") }}</a>{% endif %}
+    </span>
+  </div>
+{% endif %}
+</div>

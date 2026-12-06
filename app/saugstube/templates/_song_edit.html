@@ -1,0 +1,16 @@
+{% from "macros.html" import icon, feedback %}
+{# Bearbeiten einer Zeile: Titel, Künstler, Playlist. Speichern schreibt die Tags in die Datei und verschiebt sie bei Playlist-Wechsel. #}
+<tr id="song-{{ t.id }}" class="editing">
+  <td colspan="8">
+    <form class="fields" hx-post="/tracks/{{ t.id }}/edit" hx-target="#song-{{ t.id }}" hx-swap="outerHTML">
+      {% if flash %}<div style="flex: 1 1 100%">{{ feedback(flash) }}</div>{% endif %}
+      <div class="fld grow"><label for="e-t-{{ t.id }}">{{ _("Titel") }}</label><input id="e-t-{{ t.id }}" name="title" value="{{ t.title or '' }}" required maxlength="200"></div>
+      <div class="fld grow"><label for="e-a-{{ t.id }}">{{ _("Künstler") }}</label><input id="e-a-{{ t.id }}" name="artist" value="{{ t.artist or '' }}" required maxlength="200"></div>
+      <div class="fld"><label for="e-p-{{ t.id }}">Playlist</label><select id="e-p-{{ t.id }}" name="playlist">
+        {% for p in playlists %}<option value="{{ p.id }}"{{ ' selected' if p.id == t.playlist_id }}>{{ p.name }}</option>{% endfor %}</select></div>
+      <button class="btn small">{{ icon('ok', 14) }}{{ _("Speichern") }}</button>
+      <button class="btn small quiet" type="button" hx-get="/tracks/{{ t.id }}/row" hx-target="#song-{{ t.id }}" hx-swap="outerHTML">{{ _("Abbrechen") }}</button>
+      <div class="small muted" style="flex: 1 1 100%">{{ _("Wird in die Datei geschrieben; Navidrome übernimmt es beim nächsten Scan (Wiedergabezahlen bleiben).") }}</div>
+    </form>
+  </td>
+</tr>

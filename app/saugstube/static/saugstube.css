@@ -1,0 +1,391 @@
+/* Saugstube: Ergaenzungen zu style.css (aus homelab-watchdog, unveraendert uebernommen).
+   1 Rueckmeldung (Knopf beschaeftigt, Hervorhebung) · 2 Qualitaets-Strang · 3 Formulare · 4 Songs · 5 Playlists */
+
+/* Anmeldung: Benutzerfeld (fuer Passwort-Manager) wie das Passwortfeld (style.css gestaltet nur type=password) */
+.login-card input[type=text] { font: 400 16px var(--sans); color: var(--text); background: var(--bg); border: 1px solid var(--line-strong);
+  border-radius: var(--r); padding: 9px 10px; width: 100%; color-scheme: dark; outline: none; }
+.login-card input[type=text]:focus { border-color: var(--green); }
+/* Handy-Navigation und Kurznamen (mobile.css): auf dem Desktop aus */
+.mnav, .mmenu, .m-title, .sn-short { display: none; }
+
+/* === 1 RUECKMELDUNG ================================================= */
+/* Spinner mittig ueber dem Knopf, Beschriftung und Symbol unsichtbar, aber mit ihrem Platz: der Knopf behaelt seine Groesse
+   (Ruhe-Audit 2026-11-12: als angehaengtes Element machte der Spinner ihn 25 px breiter, rechtsbuendig wanderte er nach links) */
+.btn.busy { pointer-events: none; position: relative; color: transparent !important; }
+.btn.busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 11px; height: 11px; border: 1.5px solid var(--text);
+  border-right-color: transparent; border-radius: 50%; animation: saug-spin .7s linear infinite; }
+.btn.failed { border-color: var(--crit); color: var(--crit); }
+@keyframes saug-spin { to { transform: rotate(360deg); } }
+.just { animation: saug-just 2.6s ease-out; }
+@keyframes saug-just { 0% { background-color: rgba(63, 143, 238, .26); } 100% { background-color: transparent; } }
+.note { font: 500 12px var(--mono); color: var(--green); white-space: nowrap; }
+.note.warn { color: var(--warn); }
+.up-row-note { white-space: normal; }
+@media (prefers-reduced-motion: reduce) { .btn.busy::after { animation: none; border-right-color: var(--text); opacity: .5; } .just { animation: none; outline: 1px solid var(--blue-ui); } }
+
+/* === 2 QUALITAETS-STRANG ============================================
+   Vier Felder Opus · AAC 160 · MP3 320 · FLAC. Gefuellt bis zur Stufe; verlustfrei gruen. */
+/* Qualitaets-Strang. Klasse "q" nur dafuer: eine Tabellenzelle mit class="q" wurde sonst selbst zum Raster (Songs, 2026-11-18) */
+.q { display: inline-grid; grid-template-columns: repeat(4, 12px); gap: 2px; vertical-align: middle; }
+.q i { height: 9px; border: 1px solid var(--line-strong); border-radius: 1px; }
+.q i.f { background: var(--blue-ui); border-color: var(--blue-ui); }
+.q i.l { background: var(--green-ui); border-color: var(--green-ui); }
+.qcell { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.dist { display: flex; height: 26px; gap: 2px; margin: 4px 0 8px; }
+.dist > span { height: 100%; border-radius: 1px; min-width: 3px; }
+.dist .lv1 { background: #2b4f7d; } .dist .lv2 { background: var(--blue-ui); } .dist .lv3 { background: #7fb6f5; } .dist .lv4 { background: var(--green-ui); }
+.dist .lv0 { background: var(--line-strong); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 400 12px var(--mono); color: var(--text-2); }
+.legend b { display: inline-block; width: 11px; height: 11px; border-radius: 1px; vertical-align: -1px; margin-right: 6px; }
+.legend .empty-lv { color: var(--text-3); }
+.legend .empty-lv b { background: transparent !important; border: 1px solid var(--line-strong); }
+
+/* === 3 FORMULARE ==================================================== */
+.fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.fields .fld { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.fields .fld.grow { flex: 1 1 220px; }
+.fields label, .fld-label { font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+.fields input, .fields select, input.inp { font: 400 14px var(--sans); color: var(--text); background: var(--bg); border: 1px solid var(--line-strong);
+  border-radius: var(--r); padding: 6px 9px; min-height: 34px; color-scheme: dark; min-width: 0; width: 100%; }
+.fields input:focus, .fields select:focus, input.inp:focus { border-color: var(--green); outline: none; }
+.fields input[type=file] { padding: 4px; }
+.card .flash { margin: 0 0 10px; }
+
+/* === 4 SONGS ======================================================== */
+.views { display: inline-flex; flex-wrap: wrap; margin-bottom: 12px; }
+.views a { min-height: 30px; padding: 4px 12px; margin-left: -1px; border: 1px solid var(--line-strong); color: var(--text-2);
+  font: 500 12px var(--mono); display: inline-flex; align-items: center; gap: 8px; }
+.views a:first-child { margin-left: 0; }
+.views a:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
+.views a[aria-current="page"] { position: relative; color: var(--blue); border-color: var(--blue-ui); background: rgba(63, 143, 238, .14); }
+.views a .n { color: var(--text-3); }
+.songs td { vertical-align: middle; }
+.songs .t { font-weight: 600; overflow-wrap: anywhere; }
+.songs .a { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
+.songs .m { font: 400 12px var(--mono); color: var(--text-3); }
+.tag.alt { color: var(--blue); border-color: var(--blue-ui); }
+.tag.nz { color: var(--green); border-color: var(--green-ui); }
+.tag.own { color: var(--warn); border-color: var(--warn); }
+.missing-form { display: flex; gap: 6px; align-items: center; min-width: 260px; }
+.missing-form input { flex: 1; }
+@media (max-width: 700px) { .songs .opt { display: none; } }
+
+/* === 5 PLAYLISTS ==================================================== */
+.pl-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.pl-row .grow { flex: 1 1 260px; min-width: 0; }
+.pl-row .url { font: 400 12px var(--mono); color: var(--text-3); overflow-wrap: anywhere; }
+.pl-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pl-actions form { display: flex; gap: 6px; align-items: center; }
+.pl-actions input.inp { width: 150px; min-height: 30px; padding: 4px 8px; font-size: 13px; }
+.paused .grow, .paused > .grow { opacity: .6; }   /* nur Text abblenden, Knoepfe (Fortsetzen) bleiben gut sichtbar */
+.legend a { color: inherit; } .legend a:hover { color: var(--text); text-decoration: none; }
+.legend .lv1 { background: #2b4f7d; } .legend .lv2 { background: var(--blue-ui); } .legend .lv3 { background: #7fb6f5; } .legend .lv4 { background: var(--green-ui); } .legend .lv0 { background: var(--line-strong); }
+.facts a { color: var(--text-2); } .facts a:hover { color: var(--text); }
+.facts a.warn b { color: var(--warn); }
+/* Schmale Bildschirme: Tabellen mit Formularen als gestapelte Zeilen statt seitlich scrollen */
+@media (max-width: 700px) {
+  table.stack thead { display: none; }
+  table.stack tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  table.stack td { display: block; border: 0; padding: 2px 0; }
+  table.stack td.opt { display: none; }
+  .missing-form { min-width: 0; flex-wrap: wrap; }
+  .missing-form input { flex: 1 1 100%; }
+}
+tr.editing td { background: var(--surface-2); }
+tr.editing:hover td { background: var(--surface-2); }
+.add-results { margin-top: 12px; }
+.add-results .note { white-space: normal; }
+/* Upgrades */
+.up-list > li.card { display: flex; flex-wrap: wrap; gap: 10px 16px; padding: 14px 18px; margin-bottom: 10px; border-top: 1px solid var(--line); }
+.up-list > li.card:first-child { padding-top: 14px; }
+.up-compare { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 8px 0; }
+.up-compare > div { display: flex; flex-direction: column; gap: 4px; }
+.up-compare audio { height: 32px; width: 240px; max-width: 100%; color-scheme: dark; }
+.facts .ok b { color: var(--green); }
+.facts.small { font-size: 13px; }
+.sel-bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin: -4px 0 6px; }
+.sel-note { order: -1; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.sel-note .note { display: inline-flex; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.songs th.sel, .songs td.sel { width: 28px; padding-right: 0; }
+/* Statistik: einfarbige Balken (nur Groessenordnung; Bezeichnung und Wert als Text, Tooltip per title) */
+.hbar { display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; gap: 10px; align-items: center; padding: 3px 0; font-size: 13px; }
+.hbar-l { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-t { height: 10px; background: var(--surface-2); border-radius: 1px; }
+.hbar-t > span { display: block; height: 100%; min-width: 2px; background: var(--blue-ui); border-radius: 0 2px 2px 0; }
+.hbar-v { font: 400 12px var(--mono); color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Filme & Serien */
+.video td.poster { width: 56px; padding-right: 0; }
+.video td.poster img, .lookup img, .lookup .noposter { display: block; width: 46px; height: 69px; object-fit: cover; border-radius: 2px; background: var(--surface-2); }
+.lookup { align-items: center; }
+.lookup .pl-actions select.inp { width: auto; max-width: 180px; min-height: 30px; padding: 3px 6px; font-size: 13px; }
+.btn.danger:hover { color: var(--crit); border-color: var(--crit); }
+.views a .ic { margin-right: 2px; }
+/* (Poster auf dem Handy: siehe "Mobil" am Ende) */
+.up-sel { justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 8px; flex-wrap: wrap; }
+.up-sel label { display: inline-flex; gap: 6px; align-items: center; color: var(--text-2); }
+.up-check { margin-top: 4px; width: 16px; height: 16px; flex: none; }
+/* Entschiedener Vorschlag: bleibt an seinem Platz (nichts rueckt nach), ausgegraut, ohne Knoepfe */
+.up-list > li.card.done > .grow { opacity: .5; }
+span.up-check { display: inline-block; }
+/* Eigener Scroll-Ausgleich in saugstube.js; der des Browsers ist aus, sonst arbeiten beide gegeneinander */
+html, body { overflow-anchor: none; }
+/* Upgrade-Kachel: gleicher Aufbau in allen Zustaenden (Vorschlag, wird ersetzt, ersetzt), nichts verrutscht */
+.up-list > li.card { flex-wrap: nowrap; }
+.up-check { width: 16px; height: 16px; flex: none; }
+.up-actions { flex: none; width: 330px; justify-content: flex-end; align-self: flex-start; min-height: 30px; }
+.up-state { height: 6px; margin: 4px 0 2px; }
+.up-state .progress { height: 6px; padding: 0; border: 0; max-width: 320px; }
+@media (max-width: 760px) { .up-list > li.card { flex-wrap: wrap; } .up-actions { width: 100%; justify-content: flex-start; } }
+.dup-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.dup-row .btn, .dup-row > .status { margin-left: auto; }
+/* Gleiche Hoehe mit und ohne Knopf: Entfernen darf nichts darunter verschieben */
+.dup-row { min-height: 36px; }
+.dup-row.removed > :not(.status) { opacity: .45; }
+/* Fortschritt einer Film-/Serien-Anfrage */
+.vstage { min-width: 260px; display: grid; gap: 4px; }
+.vstage-steps { display: flex; gap: 2px; }
+.vstage-steps span { flex: 1; font: 500 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; text-align: center; padding: 2px 4px;
+  border-top: 3px solid var(--line-strong); color: var(--text-3); }
+.vstage-steps span.on { border-top-color: var(--green-ui); color: var(--text-2); }
+.vstage-steps span.cur { border-top-color: var(--blue-ui); color: var(--blue); }
+.vstage-label { font: 500 12px var(--mono); color: var(--text-2); display: flex; gap: 6px; align-items: center; }
+/* Uebersicht: Musik, Filme, Serien gleich gewichtet */
+.media-card .card-head h2 { display: inline-flex; align-items: center; gap: 8px; }
+.dist.slim { height: 10px; margin: 2px 0 6px; }
+.compact-list > li { padding: 6px 0; align-items: center; }
+/* Logs */
+.logtab td { padding: 4px 8px; vertical-align: top; font-size: 13px; }
+.logtab td.msg { white-space: pre-wrap; overflow-wrap: anywhere; font: 400 12.5px/1.45 var(--mono); }
+.logtab tr.lv-warn td, .logtab tr.lv-warning td { color: var(--warn); }
+.logtab tr.lv-error td, .logtab tr.lv-fatal td, .logtab tr.lv-critical td { color: var(--crit); }
+.logtab tr.lv-debug td, .logtab tr.lv-trace td { color: var(--text-3); }
+/* Navigation in drei Bereichen (UI-Rework 3.4): Bereiche oben, Unterreiter als zweite Leiste */
+nav.tabs { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; min-width: 0; }
+nav.tabs::-webkit-scrollbar { display: none; }
+/* Drei Bereiche: bis 480 px mit Namen, darunter nur Symbole (wie im Watchdog), gleichmaessig verteilt */
+@media (min-width: 481px) and (max-width: 700px) { nav.tabs { justify-content: flex-start; } nav.tabs a .nav-text { position: static; width: auto; height: auto; overflow: visible; clip: auto; } }
+@media (max-width: 480px) { nav.tabs { justify-content: space-around; } nav.tabs a { padding-left: 14px; padding-right: 14px; } }
+.subnav { border-bottom: 1px solid var(--line); background: var(--bg); }
+.subnav-inner { max-width: 1200px; margin: 0 auto; padding: 0 16px; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.subnav-inner::-webkit-scrollbar { display: none; }
+.subnav a { display: inline-flex; align-items: center; gap: 6px; padding: 9px 10px 8px; white-space: nowrap; color: var(--text-2);
+  font: 500 12px var(--mono); border-bottom: 2px solid transparent; }
+.subnav a:hover { color: var(--text); text-decoration: none; }
+.subnav a[aria-current="page"] { color: var(--blue); border-bottom-color: var(--blue); }
+@media (max-width: 700px) { .subnav-inner { padding: 0 8px; } }
+/* Live-Anzeige (Ereignis-Verbindung): gruen = live, grau = Nachladen im Takt */
+.live[hidden] { display: none; }
+.live { display: inline-flex; align-items: center; gap: 6px; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--text-3); white-space: nowrap; }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+.live.on { color: var(--text-2); }
+.live.on i { background: var(--green-ui); }
+@media (max-width: 700px) { .live .nav-text { display: none; } }
+/* Neue Eintraege erst auf Klick einfuegen (UI-Rework 3.2): Hinweis oben an der Liste */
+.newhint { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 0 0 8px; }
+.newhint[hidden] { display: none; }
+/* Entfernte Eintraege bleiben ausgegraut an ihrem Platz, bis "aufraeumen" oder Neuladen */
+[data-anchor].gone { opacity: .45; }
+[data-anchor].gone :is(button, .btn, input, a.btn) { pointer-events: none; }
+/* Optimistische Bedienung: Kachel zeigt sofort den Zielzustand, bis der Server antwortet */
+[data-anchor].pending { opacity: .7; }
+/* Zustand ueber den Knoepfen statt an ihrer Stelle: die Knoepfe behalten unsichtbar ihren Platz, die Kachel ihre Hoehe
+   (Ruhe-Audit 2026-11-12; vorher display: none, auf dem Handy rueckte die naechste Kachel unter den Finger) */
+:is(.up-actions, [data-anchor] .actions) { position: relative; }
+[data-anchor].pending :is(.up-actions, .actions) > :not(.optimistic-note), .up-actions.is-state > .btn { visibility: hidden; }
+.optimistic-note { font: 500 12px var(--mono); color: var(--text-2); display: inline-flex; gap: 6px; align-items: center; }
+:is(.up-actions, .actions) > .optimistic-note, .up-state-over { position: absolute; inset: 0; display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+/* ausgegraut stehen gelassen (data-hold): Hinweis bleibt ueber den Knoepfen, die Knoepfe unsichtbar an ihrem Platz */
+[data-anchor].gone :is(.up-actions, .actions):has(> .optimistic-note) > :not(.optimistic-note) { visibility: hidden; }
+.trash-act { position: relative; white-space: nowrap; }
+.trash-act > .btn[disabled] { visibility: hidden; }
+tr.trash-done > td:not(.trash-act, .ti), tr.trash-done > td.ti > .t { opacity: .5; }
+/* Songliste: "Rueckgaengig" genau ueber dem (unsichtbaren) Loeschknopf, Hinweis einzeilig ueber der unsichtbaren Kuenstlerzeile */
+.del-slot { position: relative; display: inline-block; }
+.del-slot > .btn[disabled] { visibility: hidden; }
+.del-over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.songs .a.has-note { position: relative; }
+.songs .a.has-note > .artist { visibility: hidden; }
+.row-note { position: absolute; inset: 0 0 auto 0; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.row-note > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.row-note > .ic { flex: none; }
+.row-note.ok { color: var(--green-ui); } .row-note.warn { color: var(--warn); }
+@media (max-width: 760px) { [data-anchor].pending .up-actions .optimistic-note, .up-state-over { justify-content: flex-start; } }
+/* Fortschritt: Platz immer reserviert, auch wenn nichts laeuft (gleiche Hoehe in allen Zustaenden) */
+.progress.idle { visibility: hidden; }
+/* Live-Haekchen (Logs) */
+.live-toggle { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; cursor: pointer; }
+/* Kandidaten laden: verworfene Kandidaten ausgegraut mit Grund */
+#upl-list > li.done .title, #upl-list > li.done .progress-meta > span:first-child { opacity: .5; }
+
+/* === Feste Spalten (.grid.pin, saugstube.js): Kacheln bleiben in ihrer Spalte, wenn sich Hoehen beim Nachladen aendern ===
+   Ohne JS (oder bis es gerechnet hat) wie .grid.pack: CSS-Spalten. Mit data-cols: Raster aus 1-px-Zeilen, Lage je Kachel inline. */
+.grid.pin { display: block; column-width: 340px; column-gap: var(--gap); }
+.grid.pin > * { break-inside: avoid; margin: 0 0 var(--gap); }
+.grid.pin[data-cols] { display: grid; grid-auto-rows: 1px; row-gap: 0; column-gap: var(--gap); align-items: start; columns: auto; }
+.grid.pin[data-cols] > * { margin: 0; }
+.grid.pin[data-cols="1"] { grid-template-columns: minmax(0, 1fr); }
+.grid.pin[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid.pin[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid.pin[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid.pin[data-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.grid.pin[data-cols="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+/* === Mobil (412 px, groessere Systemschrift) ============================================ */
+/* "anywhere" (aus dem Watchdog-Stylesheet) senkt die Mindestbreite von Text auf einen Buchstaben: Tabellen und Flex-Zeilen
+   quetschten Spalten dann bis "D'Agost/ino". break-word bricht nur, was wirklich nicht passt, und laesst Woerter heil. */
+.list .title, .list .detail, .songs .t, .songs .a, .chip-v, .stat .hint, .empty span, .md, .logtab td.msg { overflow-wrap: break-word; }
+.live { flex: none; }                       /* Live-Anzeige nie zusammendruecken */
+@media (max-width: 700px) {
+  .top-inner { gap: 6px; }
+  nav.tabs { min-width: 0; }
+  .views { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .views::-webkit-scrollbar { display: none; }
+  .views a { flex: none; white-space: nowrap; }
+  .btn { white-space: normal; max-width: 100%; text-align: left; }   /* lange Knopftexte umbrechen statt ueber den Rand */
+  /* Songs: jede Zeile eine Karte. Zeile 1: Haekchen, Titel/Kuenstler, Bearbeiten. Zeile 2: Quelle, Qualitaet, Laenge */
+  table.songs:not(.stack) thead tr { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; }
+  table.songs:not(.stack) thead th { border: 0; padding: 4px 0; }
+  table.songs:not(.stack) thead th:empty, table.songs:not(.stack) thead th:last-child { display: none; }
+  table.songs:not(.stack) tbody tr:not(.editing) { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 0 10px 28px;
+    border-bottom: 1px solid var(--line); }
+  table.songs:not(.stack) tbody td { display: block; border: 0; padding: 0; min-width: 0; }
+  table.songs:not(.stack) tbody td.opt { display: none; }
+  table.songs:not(.stack) tbody td.sel { position: absolute; left: 0; top: 12px; }   /* Haekchen links aussen, alles andere eingerueckt */
+  table.songs:not(.stack) tbody td.ti { order: 1; flex: 1 1 calc(100% - 60px); }   /* fuellt Zeile 1, Quelle usw. brechen in Zeile 2 um */
+  table.songs:not(.stack) tbody td.act { order: 2; flex: none; align-self: start; }
+  table.songs:not(.stack) tbody td.src { order: 3; }
+  table.songs:not(.stack) tbody td.qual { order: 4; }
+  table.songs:not(.stack) tbody td.dur { order: 5; margin-left: auto; color: var(--text-2); }
+  table.songs:not(.stack) tbody tr.editing { display: block; }
+  table.songs:not(.stack) tbody tr.editing td { display: block; }
+  /* Filme & Serien: Poster bleibt, Titel daneben, Zustand und Knoepfe darunter */
+  table.video tbody tr { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 12px; row-gap: 6px; padding: 10px 0; }
+  table.video tbody td { padding: 0; }
+  table.video tbody td.poster { display: block; grid-column: 1; grid-row: 1 / span 3; width: auto; }
+  table.video tbody td.ti, table.video tbody td.st, table.video tbody td.act { grid-column: 2; }
+  table.video tbody td.act .pl-actions { flex-wrap: wrap; }
+  /* Logs: Zeit, Stufe, Quelle in einer Zeile, die Meldung darunter in voller Breite */
+  .logtab thead { display: none; }
+  .logtab tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr); column-gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .logtab td { display: block; border: 0; padding: 0 !important; }
+  .logtab td.opt.src { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); }
+  .logtab td.msg { grid-column: 1 / -1; margin-top: 2px; }
+}
+
+/* === Bereich Usenet === */
+.ud-actions { display: flex; gap: 6px; align-items: flex-start; }
+.ud-actions > .btn[disabled], .dl-actions > .btn[disabled] { visibility: hidden; }   /* gleicher Aufbau in jedem Zustand (ruhige Seite) */
+.ud-target { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* immer eine Zeile (Rueckmeldung ersetzt sie) */
+#ud-upload-note { min-height: 18px; margin-top: 6px; }
+#ud-list .progress-meta > span:last-child { white-space: nowrap; }
+@media (max-width: 700px) {   /* Handy: Knoepfe in eigener Zeile unter dem Eintrag (in jedem Zustand, gleiche Hoehe) */
+  #ud-list > li { flex-wrap: wrap; }
+  #ud-list > li > .grow { flex: 1 1 100%; }
+  #ud-list .ud-actions { flex: 1 1 100%; justify-content: flex-end; }
+}
+
+/* === Entdecken (0.16.0): Regale wie in einer Videothek, Detail-Leiste fest am Rand (verschiebt nichts) =================
+   Farbe bringen nur die Cover; Status als Marke auf dem Cover (gruen vorhanden, blau laedt, gelb in Radarr/Sonarr). */
+.disc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: var(--gap); }
+.disc-head h1 { margin: 0; }
+.disc-stand { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.disc-when { font: 12px var(--mono); color: var(--text-3); display: inline-flex; align-items: center; gap: 6px; }
+.dspot { position: relative; display: grid; align-items: end; min-height: 260px; border: 1px solid var(--line); background: var(--surface);
+  overflow: hidden; margin-bottom: calc(var(--gap) * 1.5); }
+.dspot-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.dspot-txt { position: relative; padding: 18px 20px; max-width: 620px;
+  background: linear-gradient(90deg, rgba(8, 11, 17, .94), rgba(8, 11, 17, .72) 70%, rgba(8, 11, 17, 0)); }
+.dspot.sq { min-height: 0; grid-template-columns: minmax(0, 1fr) 200px; align-items: stretch; }
+.dspot.sq .dspot-img { position: static; grid-column: 2; grid-row: 1; aspect-ratio: 1; height: auto; }
+.dspot.sq .dspot-txt { grid-column: 1; grid-row: 1; background: none; max-width: none; align-self: end; }
+.dspot-k { font-size: 13px; color: var(--text-2); }
+.dspot h2 { font: 600 clamp(22px, 3vw, 32px)/1.1 var(--sans); margin: 4px 0 6px; letter-spacing: -.01em; text-transform: none; color: var(--text); }
+.dspot-meta { font: 13px var(--mono); color: var(--text-2); }
+.dspot p { margin: 8px 0 12px; color: var(--text); max-width: 60ch; }
+.dshelf { margin-bottom: calc(var(--gap) * 1.4); }
+.dshelf-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+.dshelf-head h2 { font: 600 16px var(--sans); text-transform: none; letter-spacing: 0; color: var(--text); margin: 0; }
+.dshelf-src { font-size: 13px; color: var(--text-3); }
+.dshelf-arr { margin-left: auto; display: flex; gap: 4px; }
+.dchips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.dchip { font: 12px var(--sans); background: none; border: 1px solid var(--line-strong); color: var(--text-2); padding: 2px 9px; border-radius: 11px; cursor: pointer; min-height: 24px; }
+.dchip[aria-pressed="true"] { border-color: var(--blue-ui); color: var(--text); background: rgba(63, 143, 238, .14); }
+.drow { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; padding-bottom: 10px;
+  border-bottom: 2px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.dcard { flex: 0 0 132px; scroll-snap-align: start; background: none; border: 0; padding: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; min-width: 0; }
+.dcard.sq { flex-basis: 140px; }
+.dcard[hidden] { display: none; }
+.dcard.gone { opacity: .35; }
+.dpic { position: relative; display: block; aspect-ratio: 2 / 3; border: 1px solid var(--line); background: var(--surface-2); overflow: hidden; }
+.dpic.sq, .dcard.sq .dpic { aspect-ratio: 1; }
+.dpic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dph { position: absolute; inset: auto 8px 8px; font: 600 13px/1.2 var(--sans); color: var(--text-2); overflow-wrap: break-word; }
+.dcard:hover .dpic, .dcard:focus-visible .dpic { border-color: var(--blue-ui); }
+.dcard:focus-visible { outline: none; }
+.dcard.busy .dpic::after { content: ""; position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; border: 2px solid var(--text);
+  border-right-color: transparent; border-radius: 50%; animation: saug-spin .7s linear infinite; }
+.dt { display: block; font-size: 14px; font-weight: 600; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm { display: block; font: 12px var(--mono); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dbadge { position: absolute; left: 6px; top: 6px; font: 500 11px var(--mono); padding: 1px 6px; border-radius: 2px; background: rgba(8, 11, 17, .88); border: 1px solid; }
+.dd-kv .dbadge { position: static; }
+.dbadge.have { color: var(--green); border-color: var(--green); }
+.dbadge.dl { color: var(--blue); border-color: var(--blue); }
+.dbadge.wanted { color: var(--warn); border-color: var(--warn); }
+.drank { position: absolute; right: 6px; bottom: 2px; font: 600 24px/1 var(--sans); color: #fff; text-shadow: 0 1px 4px #000; }
+.disc-errors { margin: 4px 0 12px; }
+.disc-credit { font-size: 12px; color: var(--text-3); margin: 18px 0 0; }
+/* Detail-Leiste */
+.disc-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 45; width: min(400px, 100vw); background: var(--surface);
+  border-left: 1px solid var(--line-strong); box-shadow: -18px 0 40px rgba(0, 0, 0, .45); overflow-y: auto; overscroll-behavior: contain; }
+.dd { padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+.dd-head { display: flex; align-items: flex-start; gap: 10px; }
+.dd-head h2 { flex: 1; font: 600 19px/1.2 var(--sans); text-transform: none; letter-spacing: 0; color: var(--text); margin: 0; }
+.dd-top { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; align-items: start; }
+.dd-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: 0; font-size: 13px; }
+.dd-kv dt { color: var(--text-3); }
+.dd-kv dd { margin: 0; overflow-wrap: break-word; }
+.dd-text { margin: 0; color: var(--text-2); font-size: 14px; }
+.dd-form { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.dd-form .fld { display: flex; flex-direction: column; gap: 4px; }
+.dd-form select { width: 100%; }
+.dd-seasons { border: 1px solid var(--line); padding: 6px 10px 8px; margin: 0; max-height: 300px; overflow-y: auto; }
+.dd-seasons legend { font-size: 13px; color: var(--text-3); padding: 0 4px; }
+.dd-seasons label { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 3px 0; cursor: pointer; }
+.dd-seasons label .grow { flex: 1; }
+.dd-seasons input { width: 16px; height: 16px; accent-color: var(--blue-ui); }
+.dd-future { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 6px !important; }
+.dd-sall { display: flex; gap: 6px; margin-bottom: 4px; }
+.dd-check, .dd-seasons label { font: 400 14px var(--sans); letter-spacing: 0; text-transform: none; color: var(--text); }
+.dd-check { font-size: 13px; color: var(--text-2); display: flex; gap: 8px; align-items: center; }
+.dd-check input, .dd-seasons input { width: 16px; height: 16px; min-height: 0; padding: 0; flex: none; accent-color: var(--blue-ui); }
+.dd-form.fields { align-items: stretch; flex-wrap: nowrap; }
+.dd-form > * { flex: none; }   /* mobile.css gibt .fields .fld flex-basis 100 %: in der Spalte waere das Hoehe */
+.dd-btns, .dd-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.dd-result:empty { display: none; }
+.dd-audio { display: flex; flex-direction: column; gap: 4px; }
+.dd-audio audio { width: 100%; }
+.dd-hide { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.dd-lbl { display: inline-grid; }
+.dd-lbl > span { grid-area: 1 / 1; text-align: center; }
+.dd-lbl > .off, .dd-hide .note.off { visibility: hidden; }   /* Platz bleibt: Knopf und Zeile springen beim Umschalten nicht */
+.dd .vstage { border: 1px solid var(--line); padding: 8px 10px; }
+@media (max-width: 700px) {   /* Handy: Detail als Blatt von unten, schmalere Kacheln */
+  .disc-stand { margin-left: 0; }
+  .dspot { min-height: 300px; }
+  .dspot-txt { max-width: none; background: linear-gradient(0deg, rgba(8, 11, 17, .96) 55%, rgba(8, 11, 17, 0)); padding: 40px 14px 14px; }
+  .dspot.sq { grid-template-columns: minmax(0, 1fr) 96px; min-height: 0; }
+  .dspot.sq .dspot-txt { padding: 12px 0 12px 12px; background: none; }
+  .dshelf-arr { display: none; }
+  .dcard { flex-basis: 104px; }
+  .dcard.sq { flex-basis: 120px; }
+  .disc-panel { top: auto; left: 0; width: auto; max-height: 82vh; border-left: 0; border-top: 1px solid var(--line-strong); border-radius: 12px 12px 0 0;
+    padding-bottom: env(safe-area-inset-bottom); }
+  .dd-top { grid-template-columns: 84px minmax(0, 1fr); }
+}
+
+/* Sprachumschalter (öffentliche Fassung) */
+.lang-switch { display: inline-flex; margin: 0; }
+.top .lang-switch .btn { min-width: 0; }
+.login-lang { display: flex; justify-content: flex-end; margin-top: 10px; }
+.login-setup code { word-break: break-word; }

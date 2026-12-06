@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, info %}
+{% block title %}Logs · Saugstube{% endblock %}
+{% block content %}
+<h1 class="tight">Logs</h1>
+<nav class="views" aria-label="{{ _('Quelle') }}">
+  {% for k, label in sources %}<a href="/logs?src={{ k }}{{ '&level=' ~ level if level }}"{% if k == src %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<div class="card">
+  <div class="card-head"><h2>{{ dict(sources)[src] }}{% if arten|length < 2 %} <span class="muted small">{{ arten[0][1] if arten }}</span>{% endif %}</h2>
+    {% if arten|length > 1 %}<span class="pl-actions" role="group" aria-label="{{ _('Art') }}">{% for a, label in arten %}<a class="btn small {{ '' if a == art else 'quiet' }}" href="/logs?src={{ src }}&amp;art={{ a }}{{ '&level=' ~ level if level }}"{% if a == art %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</span>{% endif %}
+    <span class="pl-actions">{{ info(_('Live: neue Einträge erscheinen von selbst (Häkchen, wird im Browser gemerkt). Aktualisieren holt den Stand sofort. Programm-Log: Saugstube zeigt die letzten 1000 eigenen Meldungen seit dem Start, Radarr, Sonarr und Prowlarr ihr Log über die API, SABnzbd seine Warnungen. Container-Ausgabe: stdout/stderr des Containers über den homelab-watchdog (WATCHDOG_LOGS_TOKEN), Geheimnisse geschwärzt.')) }}
+      <label class="small live-toggle" title="{{ _('Neue Einträge von selbst anzeigen') }}"><input type="checkbox" data-live-for="log-list" checked> {{ _("Live") }}</label>
+      <button class="btn small quiet" hx-get="/_logs?src={{ src }}&amp;art={{ art }}&amp;level={{ level }}" hx-target="#log-list" hx-swap="outerHTML" title="{{ _('Jetzt neu laden') }}">{{ icon('retry', 14) }}{{ _("Aktualisieren") }}</button>
+      {% for lv, label in [('', _('Alle')), ('warn', _('Warnung+')), ('error', _('Fehler'))] %}<a class="btn small {{ '' if lv == level else 'quiet' }}" href="/logs?src={{ src }}&amp;art={{ art }}{{ '&level=' ~ lv if lv }}">{{ label }}</a>{% endfor %}</span>
+  </div>
+  {% include "_logs.html" %}
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, info, empty, feedback %}
+{% block title %}{{ _("Filme & Serien · Saugstube") }}{% endblock %}
+{% block content %}
+<h1 class="tight">{{ _("Filme & Serien") }}</h1>
+<nav class="views" aria-label="{{ _('Ansicht') }}">
+  <a href="/video?tab=filme"{% if tab == 'filme' %} aria-current="page"{% endif %}>{{ icon('film', 14) }}{{ _("Filme") }}</a>
+  <a href="/video?tab=serien"{% if tab == 'serien' %} aria-current="page"{% endif %}>{{ icon('system', 14) }}{{ _("Serien") }}</a>
+</nav>
+{% if jf_on %}<div class="grid pin" style="margin-bottom: var(--gap)"><div class="card" id="jellyfin" hx-get="/_jellyfin" hx-trigger="load" hx-swap="outerHTML"><div class="card-head"><h2>Jellyfin</h2></div><div class="detail muted">{{ _("wird geladen …") }}</div></div></div>{% endif %}
+{% if not configured %}
+  <div class="card">{{ empty(_('{0} ist nicht eingerichtet: {1}_API_KEY in der .env eintragen (API-Key unter Settings › General).', arr_name, 'RADARR' if kind == 'movie' else 'SONARR'), 'unknown', True) }}</div>
+{% else %}
+<div class="grid pin">
+  <div class="card" style="grid-column: 1 / -1">
+    <div class="card-head"><h2>{{ _("Film hinzufügen") if kind == 'movie' else _("Serie hinzufügen") }}</h2>{{ info(_('Suche über {0} (TMDB/TVDB). Hinzufügen legt den Eintrag mit Profil und Ordner an und startet auf Wunsch gleich die Suche; geladen wird über die Indexer und SABnzbd von {0}.', arr_name)) }}</div>
+    <form class="fields" hx-post="/video/lookup" hx-target="#video-lookup" hx-swap="innerHTML">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <div class="fld grow"><label for="v-term">{{ _("Titel") }}</label><input id="v-term" name="term" required placeholder="{{ _('z. B. Der Pate') if kind == 'movie' else _('z. B. Dark') }}" autocomplete="off"></div>
+      <button class="btn primary">{{ icon('search', 14) }}{{ _("Suchen") }}</button>
+    </form>
+    <div id="video-lookup"></div>
+  </div>
+  {% include "_video_queue.html" %}
+</div>
+{% if error %}{{ feedback((error, 'warn')) }}{% endif %}
+<div class="card" style="margin-top: var(--gap)">
+  <form class="fields" hx-get="/video" hx-target="#video-lib" hx-swap="outerHTML" hx-push-url="true"
+        hx-trigger="change, submit, keyup changed delay:400ms from:input[type=search]" style="margin-bottom: 12px">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <div class="fld grow"><label for="v-q">{{ _("Bibliothek durchsuchen") }}</label><input id="v-q" type="search" name="q" value="{{ q }}" placeholder="{{ _('Titel oder Jahr') }}" autocomplete="off"></div>
+    <div class="fld"><label for="v-f">{{ _("Zustand") }}</label><select id="v-f" name="f"><option value="">{{ _("Alle") }}</option>
+      {% for k in ['vorhanden', 'fehlt', 'unveröffentlicht', 'nicht überwacht'] if counts.get(k) %}<option value="{{ k }}"{{ ' selected' if f == k }}>{{ _(k) }} ({{ counts[k] }})</option>{% endfor %}</select></div>
+  </form>
+  {% include "_video_lib.html" %}
+</div>
+{% endif %}
+{% endblock %}

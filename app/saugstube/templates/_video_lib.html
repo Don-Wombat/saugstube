@@ -1,0 +1,16 @@
+{% from "macros.html" import empty %}
+<div id="video-lib" hx-get="/video?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;f={{ f|urlencode }}&amp;page={{ page }}" hx-trigger="video-changed from:body" hx-swap="outerHTML" data-morph>
+{% if items %}
+  <div class="table-wrap"><table class="songs stack video">
+    <thead><tr><th><span class="sr-only">{{ _("Poster") }}</span></th><th>{{ _("Titel") }}</th><th>{{ _("Zustand") }}</th><th class="opt">{{ _('Qualität') if kind == 'movie' else _('Folgen') }}</th><th class="num opt">{{ _("Größe") }}</th><th><span class="sr-only">{{ _("Aktionen") }}</span></th></tr></thead>
+    <tbody>{% for x in items %}{% include "_video_row.html" %}{% endfor %}</tbody>
+  </table></div>
+  {% if total > per %}{% set pages = (total + per - 1) // per %}
+  <div class="pager muted small mono"><span>{{ _("{0}–{1} von {2}", (page - 1) * per + 1, [page * per, total]|min, total) }}</span>
+    <span class="pl-actions">
+      {% if page > 1 %}<a class="btn small quiet" href="/video?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;f={{ f|urlencode }}&amp;page={{ page - 1 }}">{{ _("Zurück") }}</a>{% endif %}
+      {% if page < pages %}<a class="btn small quiet" href="/video?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;f={{ f|urlencode }}&amp;page={{ page + 1 }}">{{ _("Weiter") }}</a>{% endif %}
+    </span></div>
+  {% endif %}
+{% else %}{{ empty(_('Keine Einträge für diese Auswahl.') if (q or f) else _('Bibliothek ist leer.'), 'ok', True) }}{% endif %}
+</div>

@@ -1,0 +1,23 @@
+{% from "macros.html" import icon, feedback %}
+<div class="add-results">
+{{ feedback(flash) }}
+{% if results %}
+<ul class="list">{% for r in results %}
+  <li class="lookup">
+    {% if r.poster %}<img src="/poster/remote?u={{ r.poster|urlencode }}" alt="" loading="lazy" width="46" height="69" onerror="this.style.visibility='hidden'">{% else %}<span class="noposter"></span>{% endif %}
+    <div class="grow"><div class="title">{{ r.title }}{% if r.year %} <span class="muted">({{ r.year }})</span>{% endif %}</div>
+      <div class="detail muted">{% if r.network %}{{ r.network }} · {% endif %}{% if r.seasons %}{{ _("{0} Staffeln ·", r.seasons) }} {% endif %}{{ r.overview }}</div></div>
+    {% if r.exists %}<span class="note">{{ icon('ok', 14) }} {{ _("schon in der Bibliothek") }}</span>
+    {% else %}
+    <form class="pl-actions" hx-post="/video/add" hx-target="this" hx-swap="outerHTML">
+      <input type="hidden" name="token" value="{{ r.token }}">
+      <select class="inp" name="profile" aria-label="{{ _('Qualitätsprofil') }}">{% for p in profiles %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+      <select class="inp" name="root" aria-label="{{ _('Ordner') }}">{% for f in roots %}<option value="{{ f.path }}">{{ f.path }}</option>{% endfor %}</select>
+      <label class="small"><input type="checkbox" name="search" value="1" checked> {{ _("gleich suchen") }}</label>
+      <label class="small" title="{{ _('Setzt den Tag „{0}“: Radarr/Sonarr geben den Download an AltMount (Usenet-Streaming)', settings.stream_tag) }}"><input type="checkbox" name="stream" value="1"> {{ _("streamen (AltMount)") }}</label>
+      <button class="btn small">{{ icon('plus', 14) }}{{ _("Hinzufügen") }}</button>
+    </form>{% endif %}
+  </li>
+{% endfor %}</ul>
+{% endif %}
+</div>

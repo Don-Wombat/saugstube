@@ -1,0 +1,23 @@
+{% from "macros.html" import icon, feedback %}
+{# Zeile "Ohne Quelle": eigener Link laden oder ausblenden. Antwort einer Aktion ersetzt die Zeile (mit Hinweis und Hervorhebung). #}
+{% if t %}
+<tr id="tr-{{ t.id }}"{% if just %} class="just"{% endif %} data-anchor>
+  <td><div class="t">{{ t.title or t.source_id }}</div><div class="a">{{ t.artist or t.channel or '' }}{% if t.url %} · <a href="{{ t.url }}" target="_blank" rel="noopener noreferrer">{{ _("Original") }}</a>{% endif %}</div></td>
+  <td class="opt">{{ t.playlist }}</td>
+  <td class="m">{{ t.reason|st or _('nicht ladbar') }}{% if t.next_try and t.status == 'missing' %}<br>{{ _("nächster Versuch {0}", t.next_try|local('%d.%m.')) }}{% endif %}</td>
+  <td>
+    {% if flash %}{{ feedback(flash) }}{% endif %}
+    {% if t.status == 'ok' %}
+      <span class="note" role="status">{{ icon('ok', 14) }} {{ _("vorhanden") }}</span>
+    {% elif t.hidden %}
+      <button class="btn small quiet" hx-post="/tracks/{{ t.id }}/unhide" hx-target="#tr-{{ t.id }}" hx-swap="outerHTML">{{ _("Wieder einblenden") }}</button>
+    {% else %}
+      <form class="missing-form" hx-post="/tracks/{{ t.id }}/link" hx-target="#tr-{{ t.id }}" hx-swap="outerHTML">
+        <input class="inp" type="url" name="url" required placeholder="{{ _('YouTube- oder SoundCloud-Link') }}" aria-label="{{ _('Eigener Link für {0}', t.title or t.source_id) }}">
+        <button class="btn small">{{ _("Laden") }}</button>
+        <button class="btn small quiet" type="button" hx-post="/tracks/{{ t.id }}/hide" hx-target="#tr-{{ t.id }}" hx-swap="outerHTML" title="{{ _('Nicht wiederherstellbar: aus der Liste nehmen (Ersatzsuche hört auf)') }}">{{ _("Ausblenden") }}</button>
+      </form>
+    {% endif %}
+  </td>
+</tr>
+{% endif %}

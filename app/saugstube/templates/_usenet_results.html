@@ -1,0 +1,23 @@
+{% from "macros.html" import icon, feedback %}
+<div id="ud-results" class="add-results">
+{{ feedback(flash) }}
+{% if results %}
+  <div class="table-wrap"><table class="songs stack ud-results">
+    <thead><tr><th>Release</th><th class="num">{{ _("Größe") }}</th><th class="opt">Indexer</th><th class="opt">{{ _("Datum") }}</th><th><span class="sr-only">{{ _("Laden") }}</span></th></tr></thead>
+    <tbody>
+    {% for r in results %}
+      <tr>
+        <td><div class="t">{{ r.title }}</div><div class="m">{% if r.grabs %}{{ _("{0} Grabs", r.grabs) }}{% endif %}</div></td>
+        <td class="num">{{ r.size|gb }}</td>
+        <td class="opt m">{{ r.indexer }}</td>
+        <td class="opt m">{{ (r.publishDate or '')[:10] }}</td>
+        <td><form class="pl-actions" hx-post="/usenet/grab" hx-include="#ud-opts" hx-target="this" hx-swap="outerHTML">
+          <input type="hidden" name="token" value="{{ r.token }}">
+          <button class="btn small">{{ icon('arrow-down', 14) }}{{ _("Laden") }}</button>
+        </form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+{% endif %}
+</div>

@@ -1,0 +1,12 @@
+{% from "macros.html" import icon %}
+{# Fortschritt einer Film-/Serien-Anfrage: Stufen Radarr/Sonarr · Prowlarr · SABnzbd · Import · Fertig. Fragt bei Ereignis "stage" nach, bis fertig. #}
+{% set steps = ['Angelegt', _('Suche'), _('Download'), _('Import'), 'Fertig'] %}
+<div class="vstage" id="vst-{{ tab }}-{{ item_id }}"{% if not st.done %} hx-get="/video/{{ tab }}/{{ item_id }}/stage" hx-trigger="saug:refresh" hx-swap="outerHTML" data-morph data-topic="stage"{% endif %} role="status">
+  <div class="vstage-steps" aria-label="{{ _('Fortschritt') }}">
+    {% for s in steps %}<span class="{{ 'on' if loop.index0 < st.step or (loop.index0 == st.step and st.done and st.step == 4) else ('cur' if loop.index0 == st.step else '') }}">{{ s }}</span>{% endfor %}
+  </div>
+  <div class="vstage-label">{% if st.done and st.step == 4 %}{{ icon('ok', 14) }}{% elif st.done %}{{ icon('warn', 14) }}{% else %}{{ icon('wait', 14, 'spin') }}{% endif %}
+    {{ st.label }}{% if stream %} {{ _("· Tag „stream“ (AltMount)") }}{% endif %}</div>
+  {% if st.step == 2 and st.pct is not none %}<div class="progress" role="progressbar" aria-valuenow="{{ st.pct }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ st.pct }}%"></span></div>{% endif %}
+  {% if st.detail %}<div class="detail muted small">{{ st.detail }}</div>{% endif %}
+</div>

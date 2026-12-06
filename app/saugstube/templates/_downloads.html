@@ -1,0 +1,27 @@
+{% from "macros.html" import icon, info, feedback, state %}
+{# Laufende und letzte Downloads (24 h). Lädt sich bei Änderungen neu (Ereignis "downloads") und nach dem Start eines neuen.
+   Jede Zeile hat in allen Zuständen denselben Aufbau: Titel, Fortschritt (leer, wenn fertig), Zustand, Knopf-Platz. #}
+{% set busy = downloads|selectattr('status', 'in', ['queued', 'downloading', 'importing'])|list %}
+<div class="card" id="downloads" hx-get="/_downloads" hx-swap="outerHTML" data-morph data-topic="downloads"
+     hx-trigger="saug:refresh, downloads-changed from:body"{% if not downloads and not flash %} hidden{% endif %}>
+  <div class="card-head"><h2>{{ _("Downloads") }}</h2>{{ info(_('Usenet-Downloads über SABnzbd (Kategorie saugstube) der letzten 24 Stunden.')) }}</div>
+  {{ feedback(flash) }}
+  <div class="newhint" data-hint-for="dl-list" hidden></div>
+  <ul class="list" id="dl-list" data-hold="{{ _('Download|Downloads') }}">
+  {% for d in downloads %}
+    <li id="dl-{{ d.id }}"{% if just == d.id %} class="just"{% endif %} data-anchor><div class="grow">
+      <div class="title">{{ d.title }}</div>
+      {% set active = d.status in ('queued', 'downloading', 'importing') %}
+      <div class="progress{{ ' indeterminate' if active and (d.progress is none or d.status == 'importing') }}{{ ' idle' if not active }}" role="progressbar" aria-label="{{ d.title }}"{% if not active %} aria-hidden="true"{% endif %}><span style="width: {{ ((d.progress or 0) * 100)|round|int if active else 0 }}%"></span></div>
+      <div class="progress-meta"><span>
+        {%- if active %}{{ {'queued': 'wartet', 'downloading': _('lädt'), 'importing': 'importiert'}[d.status] }}
+        {%- elif d.status == 'done' %}{{ state('ok', 'ok', _('fertig')) }}{% elif d.status == 'cancelled' %}{{ state('warn', 'warn', _('abgebrochen')) }}{% else %}{{ state('error', 'error', _('fehlgeschlagen')) }}{% endif %}
+        {%- if d.message %} · {{ d.message }}{% endif %}</span><span>{{ d.kind == 'upgrade' and 'Upgrade' or (d.playlist or '') }}</span></div>
+    </div>
+    {# Knopf in jedem Zustand im Aufbau (gesperrt und unsichtbar, wenn nichts abzubrechen ist): am Handy steht er in eigener Zeile,
+       ohne ihn wurde die Zeile flacher und der naechste Download rueckte unter den Finger #}
+    <div class="actions dl-actions"><button class="btn small quiet icon-only" hx-post="/downloads/{{ d.id }}/cancel" hx-target="#downloads" hx-swap="outerHTML" hx-confirm="{{ _('Download abbrechen?') }}" title="{{ _('Abbrechen') }}" aria-label="{{ _('Download abbrechen') }}" data-optimistic="bricht ab"{% if d.status not in ('queued', 'downloading') %} disabled aria-hidden="true"{% endif %}>{{ icon('stop', 14) }}</button></div>
+    </li>
+  {% endfor %}
+  </ul>
+</div>

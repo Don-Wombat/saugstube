@@ -1,0 +1,22 @@
+{% from "macros.html" import icon, info, empty, feedback %}
+{# Warteschlangen von Radarr und Sonarr auf der Usenet-Seite: was Filme & Serien oder
+   Entdecken angestossen haben, laedt ebenfalls ueber das Usenet. Laedt sich bei Ereignis "video" selbst nach (Morphing). #}
+{# Ruhige Seite: neue Eintraege hinter "anzeigen", fertige bleiben ausgegraut stehen (data-hold); jede Zeile hat immer die
+   Detailzeile (Warnung oder Radarr/Sonarr). vq_lazy: Radarr/Sonarr antworteten nicht rechtzeitig, die Karte laedt sich selbst. #}
+<div class="card" id="uv-card" hx-get="/_usenet/video" hx-trigger="{{ 'load, ' if vq_lazy }}saug:refresh, video-changed from:body" hx-swap="outerHTML" data-morph data-topic="video">
+  <div class="card-head"><h2>{{ _("Filme & Serien") }}</h2>{{ info(_('Laufende Downloads von Radarr und Sonarr (über SABnzbd oder AltMount), auch die aus Entdecken. Verwalten unter Filme & Serien.')) }}</div>
+  {% if vq_error %}{{ feedback((vq_error, 'warn')) }}{% endif %}
+  <div class="newhint" data-hint-for="uv-list" hidden></div>
+  {% if vq %}
+  <ul class="list" id="uv-list" data-hold="{{ _('Download|Downloads') }}">{% for d in vq %}
+    <li id="uv-{{ d.kind }}-{{ d.id }}" data-anchor><div class="grow">
+      <div class="title"><span class="muted">{{ d.label }} ·</span> {{ d.title }}</div>
+      <div class="progress{{ ' indeterminate' if d.progress is none }}" role="progressbar" aria-label="{{ d.title }}"{% if d.progress is not none %} aria-valuenow="{{ (d.progress * 100)|round|int }}" aria-valuemin="0" aria-valuemax="100"{% endif %}><span style="width: {{ ((d.progress or 0) * 100)|round|int }}%"></span></div>
+      <div class="progress-meta"><span>{{ d.state or d.status }}{% if d.timeleft %} {{ _("· noch {0}", d.timeleft) }}{% endif %}</span><span>{{ ((d.progress or 0) * 100)|round|int }} %</span></div>
+      {% if d.problem and d.message %}<div class="detail warn small" title="{{ d.message }}">{{ d.message }}</div>
+      {% else %}<div class="detail muted small">{{ 'Radarr' if d.kind == 'movie' else 'Sonarr' }}{% if d.client %} · {{ d.client }}{% endif %}</div>{% endif %}
+    </div>
+    <div class="actions"><a class="btn small quiet" href="/video?tab={{ 'filme' if d.kind == 'movie' else 'serien' }}" title="{{ _('In Filme & Serien öffnen') }}">{{ icon('film', 14) }}{{ _("Öffnen") }}</a></div></li>
+  {% endfor %}</ul>
+  {% else %}{{ empty(_('Radarr und Sonarr antworten langsam, lädt …') if vq_lazy else _('Radarr und Sonarr laden gerade nichts.'), 'wait' if vq_lazy else 'ok', True) }}{% endif %}
+</div>

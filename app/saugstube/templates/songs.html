@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, info %}
+{% block title %}{{ _("Songs · Saugstube") }}{% endblock %}
+{% block content %}
+<h1 class="tight">{{ _("Songs") }}</h1>
+{% set labels = {'vorhanden': _('Vorhanden'), 'fehlt': _('Ohne Quelle'), 'ersetzt': _('Ersetzt'), 'ausgeblendet': _('Ausgeblendet')} %}
+<nav class="views" aria-label="{{ _('Ansicht') }}">
+  {% for v, label in labels.items() if v != 'ausgeblendet' or counts[v] %}
+  <a href="/songs?view={{ v }}"{% if v == view %} aria-current="page"{% endif %}>{{ label }} <span class="n">{{ counts[v] }}</span></a>
+  {% endfor %}
+</nav>
+<div class="card">
+  <form class="fields" hx-get="/songs" hx-target="#song-list" hx-swap="outerHTML" hx-push-url="true"
+        hx-trigger="change, submit, keyup changed delay:400ms from:input[type=search]" style="margin-bottom: 12px">
+    <input type="hidden" name="view" value="{{ view }}">
+    <div class="fld grow"><label for="f-q">{{ _("Suche") }}</label><input id="f-q" type="search" name="q" value="{{ f.q }}" placeholder="{{ _('Titel, Künstler, Kanal oder ID') }}" autocomplete="off"></div>
+    <div class="fld"><label for="f-pl">Playlist</label><select id="f-pl" name="pl"><option value="">{{ _("Alle") }}</option>
+      {% for p in playlists %}<option value="{{ p.id }}"{{ ' selected' if f.pl == p.id }}>{{ p.name }}</option>{% endfor %}</select></div>
+    {% if view != 'fehlt' and view != 'ausgeblendet' %}
+    <div class="fld"><label for="f-src">{{ _("Quelle") }}</label><select id="f-src" name="src"><option value="">{{ _("Alle") }}</option>
+      {% for k, label in [('soundcloud', 'SoundCloud'), ('youtube', 'YouTube'), ('ersatz', _('Ersatz')), ('link', _('Eigener Link')), ('lokal', _('Lokal'))] %}
+      <option value="{{ k }}"{{ ' selected' if f.src == k }}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="fld"><label for="f-ql">{{ _("Qualität") }}</label><select id="f-ql" name="ql"><option value="">{{ _("Alle") }}</option>
+      {% for lvl, label, _x in Q.LEVELS %}<option value="{{ lvl }}"{{ ' selected' if f.ql == lvl }}>{{ label }}</option>{% endfor %}</select></div>
+    {% endif %}
+    <noscript><button class="btn quiet">{{ _("Filtern") }}</button></noscript>
+  </form>
+  {% include "_song_list.html" %}
+</div>
+{% endblock %}

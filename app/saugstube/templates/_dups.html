@@ -1,0 +1,26 @@
+{% from "macros.html" import icon, info, empty, state, qstrand, feedback %}
+{# Ruhige Seite: Entfernen morpht die Karte (data-morph); entfernte Eintraege und erledigte Gruppen bleiben ausgegraut an
+   ihrem Platz (data-hold), die Rueckmeldung steht in der Zeile selbst, nicht oben in der Karte. #}
+{% set done = done or {} %}
+<div class="card" id="dups" data-morph>
+  <div class="card-head"><h2>{{ _("Duplikate") }}</h2>
+    <span class="pl-actions">{{ info(_('Gleiche Aufnahme (Chromaprint, ≥ 85 % gleiche Bits, Länge ±5 s) mehrfach in der Bibliothek, z. B. in zwei Playlists oder doppelt geladen. „Entfernen“ legt die Datei für 14 Tage in den Papierkorb; Titel aus SoundCloud/YouTube werden dabei nicht neu geladen.')) }}
+      <button class="btn small quiet" hx-post="/jobs/duplikate/run?mini=1" hx-target="this" hx-swap="outerHTML"{% if dup_job and dup_job.running %} disabled{% endif %}>{{ icon('retry', 14) }}{{ _("Jetzt prüfen") }}</button></span>
+  </div>
+  {{ feedback(flash) }}
+  {% if dup_job and dup_job.running %}<p class="small muted">{{ state('wait', 'wait', _('läuft')) }} {{ dup_job.message or '' }}</p>{% endif %}
+  {% if dups %}
+    <ul class="list" id="dup-list" data-hold="{{ _('Gruppe|Gruppen') }}">{% for g in dups %}
+      {% set gone_ids = done|dictsort|selectattr('1.1', 'equalto', 'ok')|map(attribute='0')|list %}
+      {% set left = g|rejectattr('id', 'in', gone_ids)|list %}
+      <li id="dupg-{{ g|map(attribute='id')|min }}" data-anchor{% if left|length < 2 %} class="gone"{% endif %}><div class="grow">{% for t in g %}
+        <div class="detail dup-row{{ ' removed' if t.id in gone_ids }}" id="dupt-{{ t.id }}"><span class="qcell">{{ qstrand(t.level) }}</span> <a href="/songs?q={{ t.source_id|urlencode }}">{{ t.artist }} – {{ t.title }}</a>
+          <span class="muted small">· {{ t.playlist }} · {{ t.qlabel }}</span>
+          {% if t.id in done %}{{ state(done[t.id][1], done[t.id][1], done[t.id][0]) }}
+          {% elif left|length >= 2 %}<button class="btn small quiet icon-only" hx-post="/duplicates/{{ t.id }}/delete" hx-target="#dups" hx-swap="outerHTML"
+            hx-confirm="{{ _('„{0} – {1}“ aus {2} entfernen? Die Datei liegt 14 Tage im Papierkorb.', t.artist, t.title, t.playlist) }}"
+            title="{{ _('Diesen Eintrag entfernen ({0}, {1})', t.playlist, t.qlabel) }}" aria-label="{{ _('{0} aus {1} entfernen', t.title, t.playlist) }}">{{ icon('trash', 14) }}</button>{% endif %}</div>{% endfor %}</div></li>
+    {% endfor %}</ul>
+  {% else %}{{ empty(_('Keine Duplikate gefunden.') if dup_at else _('Noch nicht geprüft (läuft täglich, Fingerabdrücke brauchen beim ersten Mal einige Minuten).'), 'ok', True) }}{% endif %}
+  {% if dup_at %}<div class="detail muted">{{ _("geprüft {0}", dup_at|ago) }}</div>{% endif %}
+</div>

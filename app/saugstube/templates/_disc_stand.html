@@ -1,0 +1,8 @@
+{% from "macros.html" import icon, feedback %}
+{# Stand der Regale. Laedt sich bei Ereignis "discover" selbst nach, die Regale nie: ein neuer Stand erscheint als Knopf (Ruhe). #}
+<div class="disc-stand" id="disc-stand" data-topic="discover" hx-get="/_entdecken/stand?tab={{ tab }}&amp;at={{ shown or '' }}" hx-trigger="saug:refresh" hx-swap="outerHTML" data-morph>
+  <span class="disc-when">{% if running %}{{ icon('wait', 14, 'spin') }}{{ _("Abgleich läuft") }}{% elif at %}{{ _("Stand {0}", at|ago) }}{% else %}{{ _("noch kein Abgleich") }}{% endif %}</span>
+  {% if at and at != shown %}<a class="btn small primary" href="/entdecken/{{ tab }}">{{ icon('retry', 14) }}{{ _("Neue Vorschläge anzeigen") }}</a>{% endif %}
+  <button type="button" class="btn small quiet" hx-post="/entdecken/{{ tab }}/abgleich?at={{ shown or '' }}" hx-target="#disc-stand" hx-swap="outerHTML"{% if running %} disabled{% endif %}>{{ icon('update', 14) }}{{ _("Jetzt abgleichen") }}</button>
+  {% if flash %}<span class="note{{ ' warn' if flash[1] == 'warn' }}">{{ flash[0] }}</span>{% endif %}
+</div>
