@@ -27,3 +27,6 @@ First public release, as a ready-made image for linux/amd64 and linux/arm64 (`gh
 - New installations use English folder names: `Albums` for whole releases and `Playlists/.trash` for the trash. Existing
   `Saugstube-Alben` and `.papierkorb` folders are found and kept.
 - `compose.yaml` pulls the published image; `compose.build.yaml` builds from source.
+
+### Security
+- FastAPI 0.165, Jinja2 3.1.6 and python-multipart 0.0.34 (fixes for several known vulnerabilities in the versions before).
