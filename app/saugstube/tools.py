@@ -1,4 +1,4 @@
-"""Externe Werkzeuge: yt-dlp im eigenen venv (/data/venv) und die Programme aus dem Image (ffmpeg, fpcalc, deno).
+"""Externe Werkzeuge: yt-dlp im eigenen venv (/data/venv) und die Programme aus dem Image (ffmpeg, fpcalc, node).
 
 yt-dlp muss aktuell bleiben (YouTube aendert oft etwas): beim Start installieren, falls es fehlt, und taeglich
 "pip install -U". Das venv liegt auf dem Daten-Volume, ein Image-Rebuild ist dafuer nicht noetig.
@@ -13,7 +13,7 @@ from .config import settings
 from .i18n import tr
 
 log = logging.getLogger("saugstube.tools")
-YTDLP_SPEC = "yt-dlp[default]"   # mit mutagen, websockets, brotli, certifi und yt-dlp-ejs (JS-Challenges ueber deno)
+YTDLP_SPEC = "yt-dlp[default]"   # mit mutagen, websockets, brotli, certifi und yt-dlp-ejs (JS challenges via Node.js)
 _lock = asyncio.Lock()
 
 
@@ -77,7 +77,7 @@ def _first_line(args: list[str]) -> str | None:
 def image_tools() -> list[dict]:
     """Programme aus dem Image und ihre Version (fuer die Uebersicht; einmal beim Start ermittelt)."""
     found = []
-    for name, args in (("ffmpeg", ["-version"]), ("fpcalc", ["-version"]), ("deno", ["--version"])):
+    for name, args in (("ffmpeg", ["-version"]), ("fpcalc", ["-version"]), ("node", ["--version"])):
         path = shutil.which(name)
         found.append({"name": name, "ok": bool(path), "version": _first_line([path, *args]) if path else None})
     return found

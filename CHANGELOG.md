@@ -30,3 +30,5 @@ First public release, as a ready-made image for linux/amd64 and linux/arm64 (`gh
 
 ### Security
 - FastAPI 0.165, Jinja2 3.1.6 and python-multipart 0.0.34 (fixes for several known vulnerabilities in the versions before).
+- yt-dlp solves YouTube's JavaScript challenges with Node.js instead of deno: every deno build bundles a library with a
+  critical vulnerability. System packages are upgraded at build time; the release image passes the Trivy scan.

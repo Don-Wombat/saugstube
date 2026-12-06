@@ -32,4 +32,4 @@ async def test_ensure_ytdlp_records_version(monkeypatch, tmp_path):
 
 def test_image_tools_shape():
     names = [t["name"] for t in tools.image_tools()]
-    assert names == ["ffmpeg", "fpcalc", "deno"]
+    assert names == ["ffmpeg", "fpcalc", "node"]

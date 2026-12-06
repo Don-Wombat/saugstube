@@ -53,12 +53,14 @@ def _none(v) -> bool:
 
 def _env() -> dict:
     cache = settings.data_dir / "cache"
-    # Container laeuft als 568 ohne Home: Caches von yt-dlp und deno auf das Daten-Volume
-    return dict(os.environ, HOME="/tmp", XDG_CACHE_HOME=str(cache), DENO_DIR=str(cache / "deno"))
+    # Container runs without a home folder: yt-dlp's caches go to the data volume
+    return dict(os.environ, HOME="/tmp", XDG_CACHE_HOME=str(cache))
 
 
 def _base() -> list[str]:
-    args = ["--no-warnings", "--cache-dir", str(settings.data_dir / "cache" / "yt-dlp")]
+    # JavaScript for YouTube's challenges runs in Node.js (the image has no deno: its bundled libraries carry known
+    # vulnerabilities). yt-dlp only enables deno by default, so name the runtime.
+    args = ["--no-warnings", "--cache-dir", str(settings.data_dir / "cache" / "yt-dlp"), "--js-runtimes", "node"]
     if settings.cookies_file.is_file() and settings.cookies_file.stat().st_size:
         args += ["--cookies", str(settings.cookies_file)]
     return args

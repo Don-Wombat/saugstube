@@ -1,17 +1,19 @@
 FROM python:3.13-alpine
 
 # ffmpeg: convert (FLAC -> Opus 256), previews, spectrum · chromaprint: fpcalc (fingerprints)
-# deno: JS challenges for yt-dlp (YouTube) · tzdata: local time in the UI
+# nodejs: JS challenges for yt-dlp (YouTube; deno is left out, its bundled libraries carry known vulnerabilities)
+# tzdata: local time in the UI
 ARG UID=1000
 ARG GID=1000
-RUN apk add --no-cache ffmpeg chromaprint deno tzdata \
-  && chmod -R a+rX /usr/bin /usr/sbin /usr/lib /usr/share \
+RUN apk upgrade --no-cache \
+  && apk add --no-cache ffmpeg chromaprint nodejs tzdata \
+  && chmod -R a+rX /bin /sbin /lib /usr/bin /usr/sbin /usr/lib /usr/share \
   && addgroup -g "$GID" saugstube && adduser -u "$UID" -G saugstube -H -D -s /sbin/nologin saugstube
 
 WORKDIR /app
 COPY requirements.txt .
 # umask + chmod: packages must be readable for any runtime user (compose may set another "user:")
-RUN umask 0022 && pip install --no-cache-dir -r requirements.txt \
+RUN umask 0022 && pip install --no-cache-dir --upgrade pip setuptools && pip install --no-cache-dir -r requirements.txt \
   && chmod -R a+rX /usr/local/lib/python3.13/site-packages
 COPY saugstube ./saugstube
 RUN chmod -R a+rX /app && find /app -name __pycache__ -prune -exec rm -rf {} + \
