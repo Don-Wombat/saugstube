@@ -9,6 +9,7 @@
       <div class="fld"><label for="e-p-{{ t.id }}">Playlist</label><select id="e-p-{{ t.id }}" name="playlist">
         {% for p in playlists %}<option value="{{ p.id }}"{{ ' selected' if p.id == t.playlist_id }}>{{ p.name }}</option>{% endfor %}</select></div>
       <button class="btn small">{{ icon('ok', 14) }}{{ _("Speichern") }}</button>
+      {% if settings.lidarr_api_key %}<a class="btn small quiet" href="/add?src=lidarr&song={{ t.id }}" title="{{ _('Das Album dieses Songs in Lidarr suchen') }}">{{ icon('arrow-down', 14) }}{{ _("Album an Lidarr") }}</a>{% endif %}
       <button class="btn small quiet" type="button" hx-get="/tracks/{{ t.id }}/row" hx-target="#song-{{ t.id }}" hx-swap="outerHTML">{{ _("Abbrechen") }}</button>
       <div class="small muted" style="flex: 1 1 100%">{{ _("Wird in die Datei geschrieben; der Musik-Server übernimmt es beim nächsten Scan (Navidrome behält die Wiedergabezahlen).") }}</div>
     </form>

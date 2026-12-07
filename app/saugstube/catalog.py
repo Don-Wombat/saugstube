@@ -1,5 +1,5 @@
 """Lesende Abfragen fuer Uebersicht und Songs: Qualitaets-Verteilung, Kennzahlen, gefilterte Titelliste."""
-from . import db, quality
+from . import db, listsrc, quality
 from .config import settings
 from .i18n import tr
 
@@ -15,6 +15,9 @@ SOURCES = {   # Filter "Quelle" -> Bedingung
     "youtube": "t.source='youtube' AND t.via='original'",
     "ersatz": "t.via='ersatz'",
     "link": "t.via='link'",
+    "spotify": "t.source='spotify'",
+    "deezer": "t.source='deezer'",
+    "liste": "t.source='liste'",
     "lokal": "t.lokal=1",
 }
 
@@ -49,8 +52,16 @@ def playlists() -> list[dict]:
         (SELECT source FROM tracks t3 WHERE t3.playlist_id=p.id GROUP BY source ORDER BY COUNT(*) DESC LIMIT 1) AS main_source
         FROM playlists p LEFT JOIN tracks t ON t.playlist_id=p.id GROUP BY p.id ORDER BY p.name""")]
     for r in rows:
-        r["kind"] = "SoundCloud" if "soundcloud.com" in r["url"] else "YouTube"
+        r["kind"] = kind_label(r["url"])
+        r["capped"] = listsrc.kind(r["url"]) == "spotify" and (r["entries"] or 0) >= listsrc.SPOTIFY_MAX
     return rows
+
+
+def kind_label(url: str) -> str:
+    if not url:
+        return tr("Eigene Liste")
+    src = listsrc.kind(url)
+    return listsrc.LABELS[src] if src else "SoundCloud" if "soundcloud.com" in url else "YouTube"
 
 
 def songs(view: str = "vorhanden", q: str = "", playlist: int | None = None, source: str = "", level: int | None = None,

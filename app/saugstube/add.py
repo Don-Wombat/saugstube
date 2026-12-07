@@ -1,20 +1,26 @@
-"""Seite Hinzufuegen: Suche (YouTube, SoundCloud, Usenet) bzw. direkter Link, Ziel-Playlist, laufende Downloads."""
+"""Seite Hinzufuegen: Suche (YouTube, SoundCloud, Usenet, Lidarr-Alben) bzw. direkter Link, Ziel-Playlist, Titelliste
+importieren, laufende Downloads."""
 import logging
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from . import db, downloads, manage, services, ytdlp
+from . import db, downloads, lidarr, manage, services, ytdlp
 from .web import render
 from .i18n import tr
 
 log = logging.getLogger("saugstube.add")
 router = APIRouter()
-SOURCES = {"youtube": "YouTube", "soundcloud": "SoundCloud", "usenet": "Usenet", "link": "Link"}
+SOURCES = {"youtube": "YouTube", "soundcloud": "SoundCloud", "usenet": "Usenet", "link": "Link", "lidarr": "Lidarr"}
+MAX_LIST_BYTES = 2_000_000
+
+
+def sources() -> dict:
+    return {k: v for k, v in SOURCES.items() if k != "lidarr" or lidarr.configured()}
 
 
 def _ctx(**kw) -> dict:
-    return {"sources": SOURCES, "playlists": db.q("SELECT id, name FROM playlists ORDER BY name"),
+    return {"sources": sources(), "playlists": db.q("SELECT id, name FROM playlists ORDER BY name"),
             "downloads": downloads.active(), **kw}
 
 
@@ -26,7 +32,18 @@ async def add_page(request: Request):
         from . import upmatch
         ids = upmatch.identify(up["artist"] or "", up["title"] or "", up["channel"] or "")
         return render(request, "add.html", **_ctx(src="usenet", q=upmatch.queries(ids, 1)[0] if ids else up["title"], pl=up["playlist_id"], up=up))
-    return render(request, "add.html", **_ctx(src=qp.get("src") if qp.get("src") in SOURCES else "youtube", q="", pl=None))
+    src = qp.get("src") if qp.get("src") in sources() else "youtube"
+    q = str(qp.get("q") or "")[:200]
+    song = _up_track(qp.get("song")) if src == "lidarr" else None
+    if song:   # "Album an Lidarr" from a song: its album (MusicBrainz) as the search, else the artist
+        from . import musicbrainz
+        artist = song["artist"] or song["channel"] or ""
+        try:
+            albums = await musicbrainz.albums_for(artist, song["title"] or "", 1)
+        except Exception:  # noqa: BLE001 - MusicBrainz down: search by artist
+            albums = []
+        q = f"{artist} {albums[0]}" if albums else artist
+    return render(request, "add.html", **_ctx(src=src, q=q, pl=None, auto=bool(q)))
 
 
 def _up_track(v) -> dict | None:
@@ -55,9 +72,11 @@ async def add_search(request: Request):
         except manage.UserError as e:
             return render(request, "_add_results.html", src=src, results=[], pl=pl, q=q, flash=(str(e), "warn"))
     if len(q) < 2:
-        return render(request, "_add_results.html", src=src, results=[], pl=pl, q=q, flash=("Bitte einen Suchbegriff eingeben.", "warn"))
+        return render(request, "_add_results.html", src=src, results=[], pl=pl, q=q, flash=(tr("Bitte einen Suchbegriff eingeben."), "warn"))
     try:
-        if src == "usenet":
+        if src == "lidarr":
+            results = await lidarr.lookup(q)
+        elif src == "usenet":
             results = downloads.remember(await services.prowlarr_search(q))
             results.sort(key=lambda r: (-r["level"], -(r.get("grabs") or 0)))
         else:
@@ -72,7 +91,48 @@ async def add_search(request: Request):
         log.warning("Suche %s fehlgeschlagen: %s", src, e)
         error = tr("Suche fehlgeschlagen: {0}", e)
     return render(request, "_add_results.html", src=src, results=results, pl=pl, q=q, up=up,
-                  flash=(error, "warn") if error else (None if results else ("Keine Treffer.", "info")))
+                  flash=(error, "warn") if error else (None if results else (tr("Keine Treffer."), "info")))
+
+
+@router.post("/add/lidarr", response_class=HTMLResponse)
+async def add_lidarr(request: Request):
+    form = await request.form()
+    try:
+        r = await lidarr.add_album(str(form.get("mbid") or ""))
+    except lidarr.LidarrError as e:
+        return render(request, "_add_done.html", ok=False, text=str(e))
+    db.event("lidarr", tr("„{0} – {1}“ an Lidarr übergeben", r["artist"], r["title"]))
+    text = tr("Lidarr sucht „{0}“.", r["title"]) if r["state"] == "search" else tr("In Lidarr angelegt, Suche läuft: „{0}“.", r["title"])
+    return render(request, "_add_done.html", ok=True, text=text)
+
+
+@router.post("/add/list", response_class=HTMLResponse)
+async def add_list(request: Request):
+    form = await request.form()
+    text = str(form.get("text") or "")
+    upload = form.get("file")
+    if upload is not None and hasattr(upload, "read"):
+        raw = await upload.read(MAX_LIST_BYTES + 1)
+        if len(raw) > MAX_LIST_BYTES:
+            return render(request, "_add_list_done.html", flash=(tr("Datei zu groß (höchstens 2 MB)."), "warn"))
+        if raw.strip():
+            text = raw.decode("utf-8-sig", "replace")
+    try:
+        pl = int(str(form.get("pl") or 0) or 0)
+    except ValueError:
+        pl = 0
+    try:
+        r = await manage.import_list(text[:MAX_LIST_BYTES], pl, str(form.get("new_name") or ""))
+    except manage.UserError as e:
+        return render(request, "_add_list_done.html", flash=(str(e), "warn"))
+    parts = [tr("{0} Titel in „{1}“ übernommen", r["added"], r["name"])]
+    if r["dup"]:
+        parts.append(tr("{0} schon vorhanden", r["dup"]))
+    if r["skipped"]:
+        parts.append(tr("{0} Zeilen nicht erkannt", r["skipped"]))
+    note = tr("Der Abgleich sucht sie jetzt auf YouTube; Fortschritt unter System › Aufgaben.") if r["added"] else ""
+    return render(request, "_add_list_done.html", flash=(" · ".join(parts) + (". " + note if note else "."), "ok" if r["added"] else "info"),
+                  new_pl=r if str(form.get("new_name") or "").strip() else None)
 
 
 @router.post("/add/media", response_class=HTMLResponse)

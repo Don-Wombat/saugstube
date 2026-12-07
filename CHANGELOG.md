@@ -5,6 +5,17 @@ change between minor versions, and the release notes say how.
 
 ## [Unreleased]
 
+### Added
+- **Spotify and Deezer** playlists and albums as a source. The tracks are looked up on YouTube Music (official audio first)
+  and loaded like substitutes; removed tracks go to the trash as with SoundCloud and YouTube. Spotify without sign-in lists
+  the first 100 tracks; longer lists can be imported as CSV.
+- **Import a track list** (Add): one "Artist - Title" per line or a CSV export from Exportify, TuneMyMusic, Soundiiz and
+  similar tools, into an existing playlist or a new one without a source.
+- **Lidarr**: *Add › Lidarr* hands whole albums to Lidarr (artist added if new, without monitoring their other albums),
+  *Album to Lidarr* from a song, and the upgrade scan skips songs Lidarr already has a file of.
+- **Settings page** (System › Settings): sync interval, limits, upgrade scan, language, music server, trash, Discover country
+  and Lidarr profiles without editing `.env` or restarting. Paths, addresses and secrets stay in `.env`.
+
 ### Fixed
 - Demo mode with a real `TMDB_TOKEN`: no shelves built from made-up shows ("Because you watched", new seasons), only real TMDB
   shelves.

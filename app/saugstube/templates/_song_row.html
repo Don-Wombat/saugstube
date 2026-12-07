@@ -12,7 +12,8 @@
   <td class="src">
     {%- if t.via == 'ersatz' %}<a class="tag alt" href="https://www.youtube.com/watch?v={{ t.alt_id }}" target="_blank" rel="noopener" title="{{ _('Original nicht ladbar, Ersatz von YouTube') }}">{{ _("Ersatz · YouTube") }}</a>
     {%- elif t.via == 'link' %}<a class="tag own" href="{{ t.alt_id }}" target="_blank" rel="noopener noreferrer" title="{{ _('Über eigenen Link geladen') }}">{{ _("Eigener Link") }}</a>
-    {%- elif t.url %}<a class="tag" href="{{ t.url }}" target="_blank" rel="noopener noreferrer">{{ 'SoundCloud' if t.source == 'soundcloud' else 'YouTube' }}</a>
+    {%- elif t.via == 'suche' %}{% if t.url %}<a class="tag" href="{{ t.url }}" target="_blank" rel="noopener noreferrer">{{ 'Spotify' if t.source == 'spotify' else 'Deezer' }}</a>{% else %}<span class="tag">{{ _("Liste") }}</span>{% endif %}<a class="tag alt" href="https://www.youtube.com/watch?v={{ t.alt_id }}" target="_blank" rel="noopener" title="{{ _('Auf YouTube gesucht und geladen') }}">YouTube</a>
+    {%- elif t.url %}<a class="tag" href="{{ t.url }}" target="_blank" rel="noopener noreferrer">{{ {'soundcloud': 'SoundCloud', 'spotify': 'Spotify', 'deezer': 'Deezer'}.get(t.source, 'YouTube') }}</a>
     {%- else %}<span class="tag">{{ t.source }}</span>{% endif %}
     {%- if t.lokal %} <span class="tag nz" title="{{ _('Von Hand hinzugefügt oder verschoben: wird nie automatisch aufgeräumt') }}">{{ _("lokal") }}</span>{% endif -%}
   </td>

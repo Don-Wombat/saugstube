@@ -18,7 +18,7 @@
       {% for p in playlists %}<option value="{{ p.id }}"{{ ' selected' if f.pl == p.id }}>{{ p.name }}</option>{% endfor %}</select></div>
     {% if view != 'fehlt' and view != 'ausgeblendet' %}
     <div class="fld"><label for="f-src">{{ _("Quelle") }}</label><select id="f-src" name="src"><option value="">{{ _("Alle") }}</option>
-      {% for k, label in [('soundcloud', 'SoundCloud'), ('youtube', 'YouTube'), ('ersatz', _('Ersatz')), ('link', _('Eigener Link')), ('lokal', _('Lokal'))] %}
+      {% for k, label in [('soundcloud', 'SoundCloud'), ('youtube', 'YouTube'), ('ersatz', _('Ersatz')), ('link', _('Eigener Link')), ('spotify', 'Spotify'), ('deezer', 'Deezer'), ('liste', _('Liste')), ('lokal', _('Lokal'))] %}
       <option value="{{ k }}"{{ ' selected' if f.src == k }}>{{ label }}</option>{% endfor %}</select></div>
     <div class="fld"><label for="f-ql">{{ _("Qualität") }}</label><select id="f-ql" name="ql"><option value="">{{ _("Alle") }}</option>
       {% for lvl, label, _x in Q.LEVELS %}<option value="{{ lvl }}"{{ ' selected' if f.ql == lvl }}>{{ label }}</option>{% endfor %}</select></div>

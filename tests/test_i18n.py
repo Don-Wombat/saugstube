@@ -45,6 +45,10 @@ def dynamic_keys() -> set[str]:
     keys.update(tmdb._REGION_NAMES.values())
     keys.update(["vorhanden", "fehlt", "unveröffentlicht", "nicht überwacht"])   # video status keys (video.html)
     keys.update(quality.NAMES.values())
+    from saugstube import prefs
+    for _key, title, ps in prefs.GROUPS:   # settings page: group titles, labels and help texts go through _()/tr()
+        keys.add(title)
+        keys.update(x for p in ps for x in (p.label, p.help) if x)
     return keys
 
 
@@ -84,7 +88,7 @@ def test_tr_language(lang):
 
 
 PAGES = ["/entdecken", "/entdecken/filme", "/entdecken/serien", "/entdecken/musik", "/songs", "/add", "/upgrades", "/playlists",
-         "/video", "/usenet", "/uebersicht", "/system", "/stats", "/logs", "/einrichtung", "/_einrichtung", "/_jobs", "/_downloads", "/_usenet/downloads"]
+         "/video", "/usenet", "/uebersicht", "/system", "/stats", "/logs", "/einrichtung", "/_einrichtung", "/einstellungen", "/_jobs", "/_downloads", "/_usenet/downloads"]
 
 
 @pytest.mark.parametrize("lang", ["de", "en"])

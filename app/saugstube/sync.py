@@ -2,11 +2,13 @@
 
 Ablauf je Playlist:
   1. Oberste Ebene holen (Unter-Playlists verworfen). Klappt das nicht, bricht die Playlist ab, ohne etwas aufzuraeumen.
+     Spotify/Deezer: Titelliste ueber listsrc; eigene Listen (url leer) haben keine Quelle, nur von Hand importierte Titel.
   2. Eintraege in tracks abgleichen (Reihenfolge, Titel, Laenge). Nicht mehr gelistete Titel -> 'removed'
      (ausser 'lokal'; Notbremse, wenn die Liste ploetzlich viel kuerzer ist). 'deleted' (von Hand entfernt) und 'moved'
      (in andere Playlist verschoben) bleiben so, auch wenn der Titel kurz aus der Quelle faellt: sonst wuerde er beim
      Wiederauftauchen ueber removed -> pending neu geladen.
-  3. Neue Titel einzeln laden; nicht ladbare -> 'missing' mit Grund.
+  3. Neue Titel einzeln laden; nicht ladbare -> 'missing' mit Grund. Titel aus Spotify, Deezer und Listen haben kein eigenes
+     Audio: sie werden auf YouTube Music/YouTube gesucht (via 'suche'), ohne Treffer erst nach FALLBACK_RETRY_DAYS wieder.
   4. Ersatzsuche fuer 'missing' (YouTube, Laenge/Titel/Fassung geprueft), ohne Treffer erst nach FALLBACK_RETRY_DAYS wieder.
   5. Dateien entfernter Titel in den Papierkorb.
   6. Tags vereinheitlichen (Album = Playlist), .m3u schreiben (Reihenfolge der Quelle), alte .nsp entfernen.
@@ -18,13 +20,14 @@ import secrets
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-from . import db, library, scheduler, services, tools, ytdlp
+from . import db, library, listsrc, scheduler, services, tools, ytdlp
 from .config import settings
 from .i18n import tr
 
 log = logging.getLogger("saugstube.sync")
 # Sync und Aenderungen aus der Oberflaeche (Link laden, Umbenennen, Entfernen) fassen dieselben Dateien an: nie gleichzeitig
 LOCK = asyncio.Lock()
+SEARCH_SQL = "(" + ",".join(f"'{s}'" for s in listsrc.SEARCH) + ")"
 SHRINK_GUARD = 0.5   # Liste auf weniger als die Haelfte geschrumpft (bei > 20 Eintraegen): nichts als entfernt markieren
 
 
@@ -71,25 +74,39 @@ async def _fallback(t, dest, album: str) -> bool:
     return False
 
 
-async def sync_playlist(pl, ctx: scheduler.Ctx, part: tuple[float, float] = (0.0, 1.0)) -> dict:
-    async with LOCK:
-        return await _sync_playlist(pl, ctx, part)
+async def _search_load(t, dest, album: str) -> bool:
+    """Track from Spotify, Deezer or a pasted list: find it on YouTube and load the best match. True = loaded.
+    The names from the source win over the tags of the YouTube upload (they are usually cleaner)."""
+    artist, title, dur = t["artist"] or "", t["title"] or "", t["duration"]
+    if not title:
+        info = tr("keine Angaben (privat/gelöscht)")
+    else:
+        try:
+            cands, q = await listsrc.find(artist, title, float(dur) if dur else None)
+        except Exception as e:  # noqa: BLE001 - search failed (network): try again later
+            log.warning("Suche fehlgeschlagen: %s – %s: %s", artist, title, e)
+            cands, q = [], ytdlp.query_for(artist, title)
+        for c in cands:
+            d = await ytdlp.download(f"https://www.youtube.com/watch?v={c}", dest, album)
+            if d.ok:
+                path = Path(d.filepath)
+                if artist:
+                    try:
+                        await asyncio.to_thread(library.set_tags, path, artist, title)
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("Tags nicht gesetzt: %s: %s", path, e)
+                await asyncio.to_thread(_mark_ok, t["id"], d.filepath, "suche", c)
+                return True
+        info = tr("Treffer nicht ladbar ({0})", ', '.join(cands)) if cands else (
+            tr("kein passender Treffer für „{0}“ ({1} s)", q, int(dur)) if dur else tr("kein passender Treffer für „{0}“", q))
+    db.ex("UPDATE tracks SET status='missing', reason=?, next_try=?, updated=? WHERE id=?",
+          (tr("auf YouTube nicht gefunden: {0}", info), _later(settings.fallback_retry_days), db.now_iso(), t["id"]))
+    return False
 
 
-async def _sync_playlist(pl, ctx: scheduler.Ctx, part: tuple[float, float]) -> dict:
+def _store_entries(pl, entries: list, now: str, run: str, stats: dict) -> None:
+    """Liste der Quelle in tracks abgleichen (Schritt 2)."""
     name, pid = pl["name"], pl["id"]
-    stats = {"name": name, "new": 0, "failed": 0, "ersatz": 0, "removed": 0, "changed": False, "error": None}
-    p0, span = part
-    ctx.progress(p0, f"{name}: Liste abrufen")
-    try:
-        entries, nested = await ytdlp.list_top(pl["url"])
-    except ytdlp.YtdlpError as e:
-        db.ex("UPDATE playlists SET last_error=?, last_sync=? WHERE id=?", (str(e), db.now_iso(), pid))
-        db.event("sync", f"{name}: {e}", "warn")
-        stats["error"] = str(e)
-        return stats
-    now = db.now_iso()
-    run = f"{now}#{secrets.token_hex(4)}"   # Kennung dieses Abrufs: zwei Laeufe in derselben Sekunde blieben sonst ununterscheidbar
     for pos, e in enumerate(entries):
         # Kuenstler/Titel nur, solange keine Datei da ist (danach gelten die Tags der Datei); Kanal immer aus der Quelle
         db.ex("""INSERT INTO tracks(playlist_id,source,source_id,url,title,artist,channel,duration,position,status,added,updated,seen)
@@ -106,10 +123,38 @@ async def _sync_playlist(pl, ctx: scheduler.Ctx, part: tuple[float, float]) -> d
         db.event("sync", tr("{0}: nur {1} statt {2} Einträge, Aufräumen ausgesetzt", name, len(entries), before), "warn")
     else:
         stats["removed"] = db.changed("""UPDATE tracks SET status='removed', updated=? WHERE playlist_id=? AND lokal=0
-                                         AND source IN ('soundcloud','youtube') AND (seen IS NULL OR seen<>?)
+                                         AND source IN ('soundcloud','youtube','spotify','deezer') AND (seen IS NULL OR seen<>?)
                                          AND status NOT IN ('removed','deleted','moved')""",
                                       (now, pid, run))
     db.ex("UPDATE playlists SET entries=?, last_error=NULL WHERE id=?", (len(entries), pid))
+
+
+async def sync_playlist(pl, ctx: scheduler.Ctx, part: tuple[float, float] = (0.0, 1.0)) -> dict:
+    async with LOCK:
+        return await _sync_playlist(pl, ctx, part)
+
+
+async def _sync_playlist(pl, ctx: scheduler.Ctx, part: tuple[float, float]) -> dict:
+    name, pid = pl["name"], pl["id"]
+    stats = {"name": name, "new": 0, "failed": 0, "ersatz": 0, "removed": 0, "changed": False, "error": None}
+    p0, span = part
+    ctx.progress(p0, f"{name}: Liste abrufen")
+    try:
+        if not pl["url"]:
+            entries = None   # own list: only imported tracks, nothing to fetch or clean up
+        elif listsrc.kind(pl["url"]):
+            entries, _note = await listsrc.fetch(pl["url"])
+        else:
+            entries, _nested = await ytdlp.list_top(pl["url"])
+    except (ytdlp.YtdlpError, listsrc.ListError) as e:
+        db.ex("UPDATE playlists SET last_error=?, last_sync=? WHERE id=?", (str(e), db.now_iso(), pid))
+        db.event("sync", f"{name}: {e}", "warn")
+        stats["error"] = str(e)
+        return stats
+    now = db.now_iso()
+    run = f"{now}#{secrets.token_hex(4)}"   # Kennung dieses Abrufs: zwei Laeufe in derselben Sekunde blieben sonst ununterscheidbar
+    if entries is not None:
+        _store_entries(pl, entries, now, run, stats)
     # Datei verschwunden (von Hand geloescht)? Dann neu laden
     for t in db.q("SELECT id, file FROM tracks WHERE playlist_id=? AND status='ok' AND file IS NOT NULL", (pid,)):
         if not (settings.music_dir / t["file"]).exists():
@@ -117,11 +162,17 @@ async def _sync_playlist(pl, ctx: scheduler.Ctx, part: tuple[float, float]) -> d
 
     dest = settings.playlists_dir / name
     dest.mkdir(parents=True, exist_ok=True)
-    todo = db.q("SELECT * FROM tracks WHERE playlist_id=? AND status='pending' AND url IS NOT NULL ORDER BY position", (pid,))
+    todo = db.q(f"SELECT * FROM tracks WHERE playlist_id=? AND status='pending' AND (url IS NOT NULL OR source IN {SEARCH_SQL}) ORDER BY position", (pid,))
     if settings.sync_limit:
         todo = todo[:settings.sync_limit]
     for i, t in enumerate(todo):
         ctx.progress(p0 + span * 0.8 * i / max(1, len(todo)), f"{name}: lade {i + 1}/{len(todo)} · {t['title'] or t['source_id']}")
+        if t["source"] in listsrc.SEARCH:
+            if await _search_load(t, dest, name):
+                stats["new"] += 1
+            else:
+                stats["failed"] += 1
+            continue
         d = await ytdlp.download(t["url"], dest, name)
         if d.ok:
             await asyncio.to_thread(_mark_ok, t["id"], d.filepath, "original", None, t["channel"] if t["source"] == "youtube" else "")
@@ -129,13 +180,15 @@ async def _sync_playlist(pl, ctx: scheduler.Ctx, part: tuple[float, float]) -> d
         else:
             db.ex("UPDATE tracks SET status='missing', reason=?, next_try=NULL, updated=? WHERE id=?", (d.error, db.now_iso(), t["id"]))
             stats["failed"] += 1
-    fb = db.q("""SELECT * FROM tracks WHERE playlist_id=? AND status='missing' AND lokal=0 AND hidden=0 AND seen=? AND url IS NOT NULL
-                 AND (next_try IS NULL OR next_try<=?) ORDER BY position""", (pid, run, now))
+    # Ersatzsuche: Titel der Quelle aus diesem Abruf; Such-Titel (Spotify, Deezer, Listen, auch eigene) sobald faellig
+    fb = db.q(f"""SELECT * FROM tracks WHERE playlist_id=? AND status='missing' AND hidden=0
+                  AND ((lokal=0 AND seen=? AND url IS NOT NULL AND source NOT IN {SEARCH_SQL}) OR source IN {SEARCH_SQL})
+                  AND (next_try IS NULL OR next_try<=?) ORDER BY position""", (pid, run, now))
     if settings.sync_limit:
         fb = fb[:settings.sync_limit]
     for i, t in enumerate(fb):
         ctx.progress(p0 + span * (0.8 + 0.15 * i / max(1, len(fb))), f"{name}: Ersatzsuche {i + 1}/{len(fb)}")
-        if await _fallback(t, dest, name):
+        if await (_search_load(t, dest, name) if t["source"] in listsrc.SEARCH else _fallback(t, dest, name)):
             stats["ersatz"] += 1
 
     trashed = 0

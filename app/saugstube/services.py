@@ -324,6 +324,14 @@ async def _check_tmdb() -> str:
         raise ServiceError(str(e)) from None
 
 
+async def _check_lidarr() -> str:
+    from . import lidarr
+    try:
+        return f"Lidarr {await lidarr.version()}"
+    except lidarr.LidarrError as e:
+        raise ServiceError(str(e)) from None
+
+
 async def _check_plex() -> str:
     from . import plex
     try:
@@ -345,7 +353,8 @@ async def _check_container_logs() -> str:
 
 CHECKS = {"Navidrome": _check_navidrome, "Prowlarr": _check_prowlarr, "SABnzbd": _check_sabnzbd,
           "Radarr": lambda: _check_arr("movie"), "Sonarr": lambda: _check_arr("series"), "Jellyfin": _check_jellyfin,
-          "TMDB": _check_tmdb, "Container-Logs": _check_container_logs, "Plex": _check_plex}
+          "TMDB": _check_tmdb, "Container-Logs": _check_container_logs, "Plex": _check_plex,
+          "Lidarr": _check_lidarr}
 
 
 def _checks() -> dict:

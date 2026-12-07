@@ -17,7 +17,8 @@ from .i18n import tr
 log = logging.getLogger("saugstube.arr")
 TIMEOUT = httpx.Timeout(20.0, connect=5.0)
 POSTER_HOSTS = ("image.tmdb.org", "artworks.thetvdb.com", "thetvdb.com", "assets.fanart.tv",   # Bilder aus der Suche
-                "lh3.googleusercontent.com", "yt3.googleusercontent.com", "i.ytimg.com", "yt3.ggpht.com")   # Cover von YouTube Music (Entdecken)
+                "lh3.googleusercontent.com", "yt3.googleusercontent.com", "i.ytimg.com", "yt3.ggpht.com",   # Cover von YouTube Music (Entdecken)
+                "imagecache.lidarr.audio")   # album covers from Lidarr's search
 POSTER_MAX_AGE = 7 * 86400
 
 

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Einstellungen · Saugstube") }}{% endblock %}
+{% block content %}
+<h1 class="tight">{{ _("Einstellungen") }}</h1>
+<p class="muted setup-intro">{{ _("Gilt sofort, ohne Neustart. Ein leeres Feld heißt: wie in der .env. Adressen, Ordner, API-Keys und Passwörter stehen nur in der .env.") }}</p>
+<div class="grid pin">
+{% for g in groups %}{% include "_einstellungen_group.html" %}{% endfor %}
+</div>
+{% endblock %}

@@ -34,6 +34,17 @@ sudo chown -R 1000:1000 data /path/to/media/music
 YouTube limits downloads from server IPs. Export cookies of a logged-in browser in Netscape format and upload them under
 *Music › Playlists* (cookies). yt-dlp updates itself daily; most other YouTube problems go away with the next update.
 
+## A Spotify playlist stops at 100 tracks
+
+Spotify shows only the first 100 tracks to visitors who are not signed in. Export the playlist as CSV (Exportify, TuneMyMusic,
+Soundiiz) and import it under *Add › Import a track list*, into the same playlist or a new one.
+
+## Tracks from Spotify, Deezer or a list are "not found on YouTube"
+
+The search wants the same length (within 10 s or 5 %) and most words of the title, and skips other versions (live, remix,
+sped up, ...) unless the original is one. They are searched again after `FALLBACK_RETRY_DAYS`; under *Songs › No source* you
+can give a link of your own.
+
 ## The upgrade scan finds nothing
 Check on the Upgrades page whether indexers hit their API limit, and on the setup page whether Prowlarr has active Usenet
 indexers. Tracks already at MP3 320 or better are not searched. Never-searched tracks are listed; `UPGRADE_BATCH` limits how

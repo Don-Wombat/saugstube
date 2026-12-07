@@ -9,7 +9,7 @@ import os
 import re
 from urllib.parse import urlparse
 
-from . import db, library, scheduler, sync, ytdlp
+from . import db, library, listsrc, scheduler, sync, ytdlp
 from .config import settings
 from .i18n import tr
 
@@ -42,10 +42,14 @@ def check_source_url(url: str) -> str:
 
 
 def check_playlist_url(url: str) -> str:
+    if (url or "").strip().startswith("spotify:"):
+        url = "https://open.spotify.com/" + url.strip().split(":", 1)[1].replace(":", "/")
     url = check_source_url(url)
     host = (urlparse(url).hostname or "").lower()
+    if listsrc.kind(url):
+        return url
     if not (host.endswith("soundcloud.com") or host.endswith("youtube.com") or host == "youtu.be"):
-        raise UserError(tr("Playlists gehen von SoundCloud oder YouTube (Likes, Sets, Playlists)."))
+        raise UserError(tr("Playlists gehen von SoundCloud, YouTube, Spotify oder Deezer (Likes, Sets, Playlists, Alben)."))
     return url
 
 
@@ -54,8 +58,9 @@ def _after_change() -> None:
     asyncio.get_running_loop().create_task(sync.refresh_music_server())
 
 
-async def add_playlist(name: str, url: str) -> int:
-    name, url = check_name(name), check_playlist_url(url)
+async def add_playlist(name: str, url: str, own: bool = False) -> int:
+    """own=True: a playlist without a source (only imported or added tracks)."""
+    name, url = check_name(name), ("" if own else check_playlist_url(url))
     if db.one("SELECT 1 FROM playlists WHERE name=? COLLATE NOCASE", (name,)):
         raise UserError(tr("Eine Playlist „{0}“ gibt es schon.", name))
     if (settings.playlists_dir / name).exists() or (settings.playlists_dir / f"{name}.m3u").exists():
@@ -209,7 +214,7 @@ async def edit_track(track_id: int, title: str, artist: str, playlist_id: int) -
                 new_rel = library.rel(dest)
             # sonst: Datei aus einem Album, sie bleibt dort; nur der Eintrag wechselt die Playlist
             now = db.now_iso()
-            from_source = t["source"] in ("soundcloud", "youtube") and not t["lokal"]
+            from_source = t["source"] in ("soundcloud", "youtube", *listsrc.SOURCES) and not t["lokal"]
             if from_source:
                 # alter Eintrag bleibt als 'moved' in der Quell-Playlist (kein erneuter Download), neuer Eintrag lokal im Ziel
                 new_id = db.ex("""INSERT INTO tracks(playlist_id,source,source_id,url,title,artist,channel,duration,status,file,format,bitrate,
@@ -298,3 +303,31 @@ async def delete_track(track_id: int, why: str = "Duplikat", refresh: bool = Tru
         _after_change()
     return tr("„{0} – {1}“ aus {2} entfernt", t['artist'], t['title'], t['pl']) + (
         tr(", Datei im Papierkorb.") if trashed else tr(" (Datei bleibt: Album oder anderer Eintrag nutzt sie).") if shared else tr(" (Datei fehlte schon)."))
+
+
+async def import_list(text: str, playlist_id: int, new_name: str = "") -> dict:
+    """Pasted or uploaded track list (one "Artist - Title" per line or a CSV export) into a playlist. The tracks are 'lokal'
+    (never cleaned up by the sync) and are found on YouTube during the next sync, which starts right away."""
+    items, skipped = listsrc.parse_list(text)
+    if not items:
+        raise UserError(tr("Keine Titel erkannt. Eine Zeile je Titel („Künstler - Titel“) oder eine CSV mit Spalten für Titel und Künstler."))
+    if new_name.strip():
+        playlist_id = await add_playlist(new_name, "", own=True)
+    pl = db.one("SELECT * FROM playlists WHERE id=?", (playlist_id,))
+    if not pl:
+        raise UserError(tr("Bitte eine Ziel-Playlist wählen."))
+    now = db.now_iso()
+    start = (db.one("SELECT MAX(position) AS m FROM tracks WHERE playlist_id=?", (playlist_id,))["m"] or 0) + 1
+    added = dup = 0
+    for i, it in enumerate(items):
+        if db.one("SELECT 1 FROM tracks WHERE playlist_id=? AND source_id=?", (playlist_id, it["id"])):
+            dup += 1
+            continue
+        db.ex("""INSERT INTO tracks(playlist_id,source,source_id,url,title,artist,channel,duration,position,status,lokal,added,updated)
+                 VALUES(?,?,?,NULL,?,?,?,?,?,'pending',1,?,?)""",
+              (playlist_id, "liste", it["id"], it["title"], it["artist"], it["artist"], it["duration"], start + i, now, now))
+        added += 1
+    db.event("playlist", tr("{0}: {1} Titel aus einer Liste übernommen", pl["name"], added))
+    if added:
+        scheduler.trigger("sync")
+    return {"name": pl["name"], "id": playlist_id, "added": added, "dup": dup, "skipped": skipped}

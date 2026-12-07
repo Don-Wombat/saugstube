@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import add, auth, demo, i18n, usenet, catalog, db, discover, downloads, events, extra_pages, extras, pages, upgrade_pages, upgrades, video, logs, proxy, scheduler, services, setup_page, sync, tools, updates  # noqa: F401 - services/sync registrieren ihre Aufgaben
+from . import add, auth, demo, i18n, lidarr, prefs, usenet, catalog, db, discover, downloads, events, extra_pages, extras, pages, upgrade_pages, upgrades, video, logs, proxy, scheduler, services, setup_page, sync, tools, updates  # noqa: F401 - services/sync registrieren ihre Aufgaben
 from .i18n import tr
 from .web import APP_VERSION, ASSET_VERSION, render, tpl
 from .config import settings
@@ -32,6 +32,7 @@ async def lifespan(app: FastAPI):
     if settings.demo:
         demo.configure()
     db.conn()
+    prefs.apply()   # values from System › Settings over .env
     db.prune()
     upgrades.recover()
     downloads.recover()
@@ -248,6 +249,7 @@ app.include_router(logs.router)
 app.include_router(usenet.router)
 app.include_router(events.router)
 app.include_router(setup_page.router)
+app.include_router(prefs.router)
 logs.install()
 
 

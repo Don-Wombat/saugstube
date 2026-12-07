@@ -113,7 +113,7 @@ def score_release(r: dict, artist: str, title: str) -> float | None:
 
 
 def candidates_sql() -> str:
-    return f"""SELECT t.* FROM tracks t WHERE t.status='ok' AND t.upgrade_never=0 AND t.source IN ('youtube','soundcloud','link')
+    return f"""SELECT t.* FROM tracks t WHERE t.status='ok' AND t.upgrade_never=0 AND t.source IN ('youtube','soundcloud','link','spotify','deezer','liste')
                AND t.via<>'usenet' AND ({quality.SQL_LEVEL.replace('format', 't.format').replace('bitrate', 't.bitrate')}) BETWEEN 1 AND 2
                AND NOT EXISTS (SELECT 1 FROM upgrades u WHERE u.track_id=t.id AND u.status IN ('downloading','ready','replacing','checking'))"""
 
@@ -324,14 +324,22 @@ async def scan(ctx: scheduler.Ctx) -> str:
     if st and st["total"] and len(st["blocked"]) >= st["total"]:
         raise IndexersDown(tr("nicht gestartet, alle Usenet-Indexer gesperrt: {0}", ', '.join(st['blocked']))[:400])
     limit = settings.upgrade_staging_gb * 1e9
-    found = started = fallbacks = taken = fails = 0
+    found = started = fallbacks = taken = fails = in_lidarr = 0
     ctx.progress(None, tr("vorhandene Alben lesen …"))
     sources = await asyncio.to_thread(local_sources)
+    from . import lidarr
+    lidarr_lib = lidarr.Library()
     async with _search_lock:
         for i, t in enumerate(rows):
             if staging_bytes() >= limit:
                 return tr("{0} geprüft, {1} Kandidaten geladen; Staging voll ({2:g} GB), Rest beim nächsten Lauf", i, started, settings.upgrade_staging_gb)
             ctx.progress(i / len(rows), tr("{0}/{1} · {2} – {3} · {4} gefunden", i + 1, len(rows), t['artist'] or t['channel'] or '', t['title'] or '', found))
+            # Lidarr hat den Song schon als Datei: Lidarr haelt ihn in der Qualitaet seines Profils, keine eigene Suche
+            album = await lidarr_lib.album_of(t["artist"] or t["channel"] or "", t["title"] or "")
+            if album:
+                _note(t["id"], f"in Lidarr vorhanden („{album}“)")
+                in_lidarr += 1
+                continue
             # Album-Mitnahme: steckt der Titel in einem Album, das schon da ist, braucht es keine Suche und keinen Download
             if sources and await asyncio.to_thread(_take_from, dict(t), sources):
                 found += 1
@@ -356,7 +364,7 @@ async def scan(ctx: scheduler.Ctx) -> str:
             started += r["started"]
     await drop_other_acts()
     return tr("{0} Titel gesucht, {1} mit passendem Release, {2} Kandidaten werden geladen", len(rows), found, started) + \
-        (tr(", {0} aus vorhandenen Alben", taken) if taken else "")
+        (tr(", {0} aus vorhandenen Alben", taken) if taken else "") + (tr(", {0} schon in Lidarr", in_lidarr) if in_lidarr else "")
 
 
 async def retry_track(track_id: int) -> None:

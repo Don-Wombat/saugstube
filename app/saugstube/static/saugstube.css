@@ -410,3 +410,30 @@ tr.trash-done > td:not(.trash-act, .ti), tr.trash-done > td.ti > .t { opacity: .
 @media (max-width: 700px) { .demo-toast { bottom: calc(72px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .demo-toast { transition: none; } }
 .setup-list .status { white-space: normal; overflow-wrap: break-word; min-width: 0; }
+
+/* === Einstellungen (prefs.py) === */
+.prefs-list li.pref-row { display: flex; gap: 12px; align-items: flex-start; }
+.prefs-list .title { display: block; font-weight: 500; }
+.prefs-list .pref-in { display: flex; align-items: center; gap: 6px; flex: none; padding-top: 2px; }
+.prefs-list .pref-in .inp { width: 120px; min-height: 32px; padding: 4px 8px; font-size: 14px; }
+.prefs-list .pref-in select.inp { width: auto; max-width: 220px; font: 400 14px var(--sans); color: var(--text); background: var(--bg);
+  border: 1px solid var(--line-strong); border-radius: var(--r); color-scheme: dark; }
+.prefs-list .pref-in select.inp:focus { border-color: var(--green); outline: none; }
+.prefs-list .pref-unit { width: 22px; flex: none; }
+.prefs-list .pref-in input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); }
+.prefs-list li.bad .inp { border-color: var(--crit); }
+.prefs-save { margin-top: 10px; align-items: center; flex-wrap: wrap; }
+.prefs-save .flash { margin: 0; }
+@media (max-width: 640px) {
+  .prefs-list li.pref-row { flex-direction: column; gap: 6px; }
+  .prefs-list .pref-in select.inp { max-width: 100%; }
+}
+
+/* === Hinzufügen: Titelliste, Lidarr === */
+.list-text textarea { font: 400 14px var(--sans); color: var(--text); background: var(--bg); border: 1px solid var(--line-strong);
+  border-radius: var(--r); padding: 8px 10px; min-height: 110px; width: 100%; resize: vertical; color-scheme: dark; }
+.list-text textarea:focus { border-color: var(--green); outline: none; }
+.list-text { flex-basis: 100% !important; }
+.list-done { margin-top: 10px; }
+.lid-album { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.lid-album .lid-cover { width: 44px; height: 44px; flex: none; object-fit: cover; border-radius: 4px; background: var(--line); }

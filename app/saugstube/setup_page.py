@@ -90,6 +90,7 @@ def _key_where(name: str) -> str:
         "Prowlarr": tr("Der API-Key steht in Prowlarr unter Settings › General › Security."),
         "Radarr": tr("Der API-Key steht in Radarr unter Settings › General › Security."),
         "Sonarr": tr("Der API-Key steht in Sonarr unter Settings › General › Security."),
+        "Lidarr": tr("Der API-Key steht in Lidarr unter Settings › General › Security."),
         "SABnzbd": tr("Der API-Key steht in SABnzbd unter Config › General › Security."),
         "Jellyfin": tr("Einen API-Schlüssel legst du in Jellyfin unter Dashboard › API-Schlüssel an."),
         "TMDB": tr("Das „API Read Access Token“ steht auf themoviedb.org unter Einstellungen › API (kostenlos)."),
@@ -115,7 +116,7 @@ async def _run(key: str, name: str, used_for: str, probe) -> dict:
 def _arr_probe(name: str, url: str, url_var: str, key: str, key_var: str, roots_needed: bool = True):
     async def probe():
         h = {"X-Api-Key": key}
-        api = "/api/v1" if name == "Prowlarr" else "/api/v3"
+        api = "/api/v1" if name in ("Prowlarr", "Lidarr") else "/api/v3"
         r = await _http(name, url_var, url, f"{api}/system/status", headers=h, key_where=_key_where(name), key_var=key_var)
         version = r.json().get("version", "?")
         if roots_needed:
@@ -267,6 +268,8 @@ async def services() -> list[dict]:
                 if s.radarr_api_key else None)
     jobs.append(_run("sonarr", "Sonarr", tr("Serien"), _arr_probe("Sonarr", s.sonarr_url, "SONARR_URL", s.sonarr_api_key, "SONARR_API_KEY"))
                 if s.sonarr_api_key else None)
+    jobs.append(_run("lidarr", "Lidarr", tr("Alben an Lidarr, Lidarr-Bestand beim Upgrade-Scan auslassen"),
+                     _arr_probe("Lidarr", s.lidarr_url, "LIDARR_URL", s.lidarr_api_key, "LIDARR_API_KEY")) if s.lidarr_api_key else None)
     jellyfin_for = tr("Musik-Server: Scan; „Weil du … gesehen hast“") if server == "jellyfin" else tr("„Weil du … gesehen hast“, Bibliotheks-Scan")
     jobs.append(_run("jellyfin", "Jellyfin", jellyfin_for, _jellyfin_probe) if s.jellyfin_api_key else None)
     jobs.append(_run("tmdb", "TMDB", tr("Entdecken: Filme und Serien"), _tmdb_probe) if s.tmdb_token else None)
@@ -279,6 +282,7 @@ async def services() -> list[dict]:
         ("plex", "Plex", tr("Musik-Server: Scan"), ["MUSIC_SERVER=plex", "PLEX_URL=" + s.plex_url, "PLEX_TOKEN=…"]),
         ("radarr", "Radarr", tr("Filme"), ["RADARR_URL=" + s.radarr_url, "RADARR_API_KEY=…"]),
         ("sonarr", "Sonarr", tr("Serien"), ["SONARR_URL=" + s.sonarr_url, "SONARR_API_KEY=…"]),
+        ("lidarr", "Lidarr", tr("Alben an Lidarr, Lidarr-Bestand beim Upgrade-Scan auslassen"), ["LIDARR_URL=" + s.lidarr_url, "LIDARR_API_KEY=…"]),
         ("jellyfin", "Jellyfin", jellyfin_for, ["JELLYFIN_URL=" + s.jellyfin_url, "JELLYFIN_API_KEY=…"]),
         ("tmdb", "TMDB", tr("Entdecken: Filme und Serien"), ["TMDB_TOKEN=…"]),
     ]

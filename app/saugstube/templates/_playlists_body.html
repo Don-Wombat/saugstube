@@ -12,9 +12,10 @@
       <li class="{{ 'just' if just == p.id }}{{ ' paused' if not p.enabled }}"><div class="pl-row">
         <div class="grow">
           <div class="title">{{ p.name }}{% if not p.enabled %} <span class="tag">{{ _("pausiert") }}</span>{% endif %}</div>
-          <div class="url">{{ p.kind }} · <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.url }}</a></div>
+          <div class="url">{{ p.kind }}{% if p.url %} · <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.url }}</a>{% else %} · <a href="/add#list-import">{{ _("Titel importieren") }}</a>{% endif %}</div>
           <div class="detail muted">{{ _("{0} Titel", p.n_ok or 0) }}{% if p.n_missing %} {{ _("· {0} ohne Quelle", p.n_missing) }}{% endif %} ·
             {%- if p.last_error %} {{ state('error', 'error', p.last_error) }}{% elif p.last_sync %} {{ _("abgeglichen {0}", p.last_sync|ago) }}{% else %} {{ _("noch nicht abgeglichen") }}{% endif %}</div>
+          {% if p.capped %}<div class="detail warn small">{{ icon('warn', 13) }} {{ _("Spotify zeigt ohne Anmeldung nur die ersten 100 Titel. Längere Listen als CSV exportieren (z. B. mit Exportify) und unter Hinzufügen importieren.") }}</div>{% endif %}
         </div>
         <div class="pl-actions">
           <form hx-post="/playlists/{{ p.id }}/rename" hx-target="#pl-body" hx-swap="outerHTML">
@@ -34,10 +35,10 @@
   </div>
 
   <div class="card">
-    <div class="card-head"><h2>{{ _("Playlist hinzufügen") }}</h2>{{ info(_('SoundCloud: Likes (…/likes) oder ein Set. YouTube: Playlist-Link (…list=…). Geladen wird nur die oberste Ebene; gelikte Sets in den Likes werden übersprungen. Der Name wird Ordner unter Playlists/ und Playlist im Musik-Server.')) }}</div>
+    <div class="card-head"><h2>{{ _("Playlist hinzufügen") }}</h2>{{ info(_('SoundCloud: Likes (…/likes) oder ein Set. YouTube: Playlist-Link (…list=…). Geladen wird nur die oberste Ebene; gelikte Sets in den Likes werden übersprungen. Spotify und Deezer: öffentliche Playlist oder Album; die Titel werden auf YouTube gesucht (Spotify ohne Anmeldung höchstens 100). Der Name wird Ordner unter Playlists/ und Playlist im Musik-Server.')) }}</div>
     <form class="fields" hx-post="/playlists" hx-target="#pl-body" hx-swap="outerHTML">
       <div class="fld"><label for="np-name">{{ _("Name") }}</label><input id="np-name" name="name" required maxlength="60" placeholder="{{ _('z. B. Techno') }}"></div>
-      <div class="fld grow"><label for="np-url">{{ _("Link") }}</label><input id="np-url" name="url" type="url" required placeholder="{{ _('https://soundcloud.com/…/likes') }}"></div>
+      <div class="fld grow"><label for="np-url">{{ _("Link") }}</label><input id="np-url" name="url" type="text" inputmode="url" autocomplete="off" required placeholder="{{ _('SoundCloud, YouTube, Spotify oder Deezer') }}"></div>
       <button class="btn">{{ icon('plus', 14) }}{{ _("Hinzufügen") }}</button>
     </form>
   </div>

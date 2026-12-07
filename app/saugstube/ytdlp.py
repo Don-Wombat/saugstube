@@ -200,9 +200,10 @@ def query_for(artist: str, title: str) -> str:
     return title if artist and artist.lower() in title.lower() else f"{artist} {title}".strip()
 
 
-def pick_candidates(artist: str, title: str, duration: float, results: list[dict], orig_id: str = "", n: int = 3) -> list[str]:
+def pick_candidates(artist: str, title: str, duration: float | None, results: list[dict], orig_id: str = "", n: int = 3) -> list[str]:
     """Ersatz bewerten: Laenge max. 10 s bzw. 5 % daneben, >= 60 % der Titelwoerter, keine andere Fassung
-    (ausser das Original ist eine). Vorrang: '- Topic'-Kanal, dann Kanal des Kuenstlers, dann Suchreihenfolge."""
+    (ausser das Original ist eine). Vorrang: '- Topic'-Kanal, dann Kanal des Kuenstlers, dann Suchreihenfolge.
+    Without a known length (pasted lists) only plausible song lengths count (45 s to 20 min)."""
     title = JUNK.sub("", title).strip()
     need = _words(re.sub(re.escape(artist), "", title, flags=re.I)) if artist else []
     need = need or _words(title)
@@ -212,7 +213,9 @@ def pick_candidates(artist: str, title: str, duration: float, results: list[dict
         rid, rdur, rtitle, rch = str(r.get("id") or ""), r.get("duration"), r.get("title") or "", r.get("channel") or r.get("uploader") or ""
         if not rid or rid == orig_id or _none(rdur):
             continue
-        if abs(float(rdur) - duration) > max(10.0, duration * 0.05):
+        if duration and abs(float(rdur) - duration) > max(10.0, duration * 0.05):
+            continue
+        if not duration and not 45 <= float(rdur) <= 1200:
             continue
         hay = f"{rtitle} {rch}".lower()
         if need and sum(w in hay for w in need) / len(need) < 0.6:

@@ -5,9 +5,10 @@
 [![image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/Don-Wombat/saugstube/pkgs/container/saugstube)
 [![license](https://img.shields.io/github/license/Don-Wombat/saugstube)](LICENSE)
 
-A self-hosted music and media companion for homelabs that already run the *arr stack. Saugstube keeps your SoundCloud and
-YouTube playlists in sync with a local music library, finds better versions of those tracks on Usenet and replaces them only
-after you have listened and approved, and gives you one place to discover and add movies and shows for Radarr and Sonarr.
+A self-hosted music and media companion for homelabs that already run the *arr stack. Saugstube keeps your SoundCloud,
+YouTube, Spotify and Deezer playlists in sync with a local music library, finds better versions of those tracks on Usenet and
+replaces them only after you have listened and approved, and gives you one place to discover and add movies and shows for
+Radarr and Sonarr.
 
 ![Discover: shelves of movies with posters, one picked out large](docs/screenshots/discover.png)
 
@@ -59,15 +60,19 @@ flowchart LR
 ## Features
 
 **Music**
-- **Playlist sync** from SoundCloud (likes, sets) and YouTube playlists. New tracks are downloaded, removed ones go to a
-  trash folder, every playlist becomes a folder plus an `.m3u` for your music server.
+- **Playlist sync** from SoundCloud (likes, sets), YouTube, Spotify and Deezer playlists. New tracks are downloaded, removed
+  ones go to a trash folder, every playlist becomes a folder plus an `.m3u` for your music server.
 - **Substitutes**: if a track cannot be downloaded (DRM, geo-block, deleted), Saugstube looks for the same song on YouTube and
   tries again later.
 - **Upgrades from Usenet**: a daily scan searches your indexers for better versions of low-quality tracks, downloads the whole
   release through SABnzbd, finds the track in it and checks it (Chromaprint fingerprint, spectrum, length). You get a
   suggestion with previews of both versions and decide: replace, reject or never search again. Replacements can be undone.
 - **Quality strand** for every track: Opus · AAC 160 · MP3 320 · FLAC (FLAC is stored as Opus 256).
-- **Add songs** by search or link (YouTube, SoundCloud, anything yt-dlp knows) or from Usenet.
+- **Spotify and Deezer** playlists and albums as a source: every track is found on YouTube Music and later upgraded from
+  Usenet like any other.
+- **Add songs** by search or link (YouTube, SoundCloud, anything yt-dlp knows) or from Usenet, or **import a track list**
+  (one "Artist - Title" per line, or a CSV from Exportify, TuneMyMusic, Soundiiz).
+- **Lidarr**: hand whole albums to Lidarr; songs Lidarr already has are left out of the upgrade scan.
 - **Duplicates** by fingerprint, Navidrome **stars and ratings** carried over when a file is replaced, a **trash** with restore.
 
 **Movies and shows**
@@ -83,6 +88,7 @@ flowchart LR
 - **Setup page** that checks every service live and names the cause of a problem: wrong key, other Docker network, wrong port,
   URL base, SABnzbd folder not visible (with the `SABNZBD_PATH_MAP` that fixes it).
 - Live updates, and a calm page: nothing moves under your mouse pointer while parts of it reload.
+- **Settings page** for intervals and limits, no restart; secrets stay in `.env`.
 - Login with username and password, or forward auth behind Authelia/Authentik.
 - Logs of Saugstube, Radarr, Sonarr, Prowlarr and SABnzbd in one place; read-only JSON API for monitoring.
 
@@ -113,6 +119,7 @@ matching part of the UI tells you what is missing.
 | Navidrome, Jellyfin or Plex | playing the music; library scan after changes (Navidrome also: playlists, stars) |
 | Prowlarr + SABnzbd | Usenet search, upgrades, NZB downloads |
 | Radarr + Sonarr | movies and shows |
+| Lidarr | whole albums; its songs are skipped by the upgrade scan |
 | TMDB API token (free) | Discover for movies and shows |
 | Jellyfin | "because you watched" shelf |
 
@@ -121,8 +128,9 @@ How to connect each one: [docs/services.md](docs/services.md).
 ## How is it different from …
 
 - **Lidarr** manages artists and whole albums from indexers. Saugstube starts from playlists you already curate on
-  SoundCloud and YouTube, works per track and asks before it replaces anything. Both can share a library.
-- **spotDL** and similar tools download a playlist once from YouTube. Saugstube keeps syncing, and then looks for better
+  SoundCloud, YouTube, Spotify or Deezer, works per track and asks before it replaces anything. Both work together: albums go
+  to Lidarr from Saugstube, and Saugstube leaves Lidarr's songs alone.
+- **spotDL** and similar tools download a Spotify playlist once from YouTube. Saugstube keeps syncing, and then looks for better
   sources on Usenet instead of staying at YouTube quality.
 - **Soularr** feeds Lidarr's wanted list from Soulseek. Saugstube uses your existing Prowlarr and SABnzbd.
 

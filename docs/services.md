@@ -54,6 +54,28 @@ The music server's library folder must be `MUSIC_DIR` (the `.m3u` files use path
 from *Discover*. Each needs at least one root folder and a quality profile. `STREAM_TAG` (default `stream`) only matters if
 you route some downloads to a streaming client such as AltMount by tag.
 
+## Lidarr
+
+`LIDARR_URL`, `LIDARR_API_KEY` (Settings › General). Optional. With it:
+
+- *Add › Lidarr* searches whole albums (Lidarr's own MusicBrainz search) and hands them to Lidarr, which downloads them with
+  its own indexers and quality profile. A new artist is added without monitoring their other albums. *Album to Lidarr* in
+  a song's edit row searches that song's album.
+- The upgrade scan leaves out songs Lidarr already has a file of (the song keeps the note "already in Lidarr").
+
+Quality profile, metadata profile and root folder for new artists: *System › Settings › Lidarr* (default: the first one).
+Lidarr's root folder does not have to be inside `MUSIC_DIR`, but if your music server should show both, put it there.
+
+## Spotify and Deezer
+
+Nothing to configure. Add a public playlist or album link under *Playlists*; every track is looked up on YouTube Music
+(official audio first) and loaded like a substitute. The upgrade scan later looks for better versions on Usenet.
+
+- **Deezer**: whole playlists and albums through the public API.
+- **Spotify**: without signing in, Spotify only shows the **first 100 tracks** of a list (the Web API no longer returns other
+  people's playlists to new apps). For longer lists export them as CSV, e.g. with [Exportify](https://exportify.app), and
+  import the file under *Add › Import a track list*; the sync then searches every row.
+
 ## Jellyfin
 
 `JELLYFIN_URL`, `JELLYFIN_API_KEY` (Dashboard › API Keys). Gives the "Because you watched …" shelf and the library scan button

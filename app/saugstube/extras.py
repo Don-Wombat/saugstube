@@ -113,7 +113,8 @@ def stats() -> dict:
     src = Counter()
     for r in db.q("SELECT source, via, lokal, COUNT(*) AS n FROM tracks WHERE status='ok' GROUP BY source, via, lokal"):
         key = {"ersatz": "Ersatzsuche", "link": "Eigener Link", "usenet": "Usenet"}.get(r["via"]) or \
-              {"soundcloud": "SoundCloud", "youtube": "YouTube", "usenet": "Usenet", "link": "Link"}.get(r["source"], r["source"])
+              {"soundcloud": "SoundCloud", "youtube": "YouTube", "usenet": "Usenet", "link": "Link", "spotify": "Spotify",
+               "deezer": "Deezer", "liste": "Liste"}.get(r["source"], r["source"])
         src[key] += r["n"]
     by_pl = [dict(r) for r in db.q("""SELECT p.name, COUNT(t.id) AS n, COALESCE(SUM(t.size),0) AS bytes FROM playlists p
                                       LEFT JOIN tracks t ON t.playlist_id=p.id AND t.status='ok' GROUP BY p.id ORDER BY bytes DESC""")]

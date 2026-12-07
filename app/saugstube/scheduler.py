@@ -39,6 +39,7 @@ class Job:
     _wake: asyncio.Event | None = field(default=None, repr=False)
     _task: asyncio.Task | None = field(default=None, repr=False)
     _cancel: bool = field(default=False, repr=False)
+    _resched: bool = field(default=False, repr=False)
 
 
 JOBS: dict[str, Job] = {}
@@ -112,6 +113,13 @@ async def _loop(job: Job) -> None:
         except asyncio.TimeoutError:
             pass
         job._wake.clear()
+        if job._resched:   # interval changed (settings page): new date from the last run, no run now
+            job._resched = False
+            row = db.one("SELECT finished FROM jobs WHERE name=?", (job.name,))
+            last = _parse(row["finished"]) if row else None
+            nxt = max((last or datetime.now(timezone.utc)) + timedelta(seconds=job.every), datetime.now(timezone.utc) + timedelta(seconds=60)) \
+                if job.every else None
+            continue
         await run(job)
         nxt = datetime.now(timezone.utc) + timedelta(seconds=job.every) if job.every else None
 
@@ -131,6 +139,17 @@ def trigger(name: str) -> bool:
         return False
     job._wake.set()
     return True
+
+
+def set_interval(name: str, every: int) -> None:
+    """New interval for a job; the next date is counted from its last run (at the earliest in a minute)."""
+    job = JOBS.get(name)
+    if not job or job.every == every:
+        return
+    job.every = every
+    if job._wake is not None and not is_running(name):
+        job._resched = True
+        job._wake.set()
 
 
 def cancel(name: str) -> bool:

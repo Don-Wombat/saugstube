@@ -1,0 +1,37 @@
+{% from "macros.html" import icon, feedback, info %}
+<div class="card prefs" id="prefs-{{ g.key }}" data-anchor>
+  <div class="card-head"><h2>{{ _(g.title) }}</h2></div>
+  {% if g.error %}<p class="detail warn small">{{ icon('warn', 13) }} {{ g.error }}</p>{% endif %}
+  <form hx-post="/einstellungen/{{ g.key }}" hx-target="#prefs-{{ g.key }}" hx-swap="outerHTML">
+    <ul class="list prefs-list">
+    {% for f in g.fields %}{% set p = f.p %}
+      <li class="pref-row{{ ' saved' if f.saved }}{{ ' bad' if f.error }}">
+        <div class="grow">
+          <label class="title" for="pf-{{ p.attr }}">{{ _(p.label) }}</label>
+          {% if p.help %}<div class="detail muted small">{{ _(p.help) }}</div>{% endif %}
+          <div class="detail muted small">{{ _(".env: {0}", f.env) }}{% if f.saved %} · <span class="ok">{{ _("hier geändert") }}</span>{% endif %}</div>
+          {% if f.error %}<div class="detail warn small" role="alert">{{ icon('warn', 13) }} {{ f.error }}</div>{% endif %}
+        </div>
+        <div class="pref-in">
+        {% if p.kind == 'bool' %}
+          <input type="checkbox" id="pf-{{ p.attr }}" name="{{ p.attr }}" value="1"{{ ' checked' if f.on }}><span class="pref-unit"></span>
+        {% elif p.kind == 'choice' %}
+          <select class="inp" id="pf-{{ p.attr }}" name="{{ p.attr }}">
+            <option value="">{{ _("wie in .env") }}</option>
+            {% for k, label in f.choices %}<option value="{{ k }}"{{ ' selected' if f.value == k|string }}>{{ label }}</option>{% endfor %}
+          </select><span class="pref-unit"></span>
+        {% else %}
+          <input class="inp" id="pf-{{ p.attr }}" name="{{ p.attr }}" value="{{ f.value }}" placeholder="{{ f.env if f.env != _('leer') else '' }}"
+                 {% if p.kind in ('int', 'float', 'hours') %}inputmode="decimal"{% endif %}{% if p.pattern %} pattern="{{ p.pattern }}"{% endif %} autocomplete="off">
+          <span class="muted small pref-unit">{{ p.unit }}</span>
+        {% endif %}
+        </div>
+      </li>
+    {% endfor %}
+    </ul>
+    <div class="pl-actions prefs-save">
+      <button class="btn">{{ icon('ok', 14) }}{{ _("Speichern") }}</button>
+      {{ feedback(flash) }}
+    </div>
+  </form>
+</div>

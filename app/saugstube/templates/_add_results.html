@@ -24,6 +24,25 @@
     {% endfor %}
     </tbody>
   </table></div>
+{% elif results and src == 'lidarr' %}
+  <div class="table-wrap"><table class="songs stack lidarr-results">
+    <thead><tr><th>{{ _("Album") }}</th><th class="opt">{{ _("Art") }}</th><th class="num">{{ _("Titel") }}</th><th><span class="sr-only">Lidarr</span></th></tr></thead>
+    <tbody>
+    {% for r in results %}
+      <tr>
+        <td><div class="lid-album">{% if r.cover %}<img class="lid-cover" src="/poster/remote?u={{ r.cover|urlencode }}" alt="" loading="lazy" width="44" height="44">{% else %}<span class="lid-cover"></span>{% endif %}
+          <div><div class="t">{{ r.title }}{% if r.year %} <span class="muted">({{ r.year }})</span>{% endif %}</div><div class="a">{{ r.artist }}</div></div></div></td>
+        <td class="opt m">{{ r.type }}</td>
+        <td class="num">{% if r.in_lidarr and r.tracks %}{{ r.have }}/{{ r.tracks }}{% else %}{{ r.tracks or '–' }}{% endif %}</td>
+        <td><form class="pl-actions" hx-post="/add/lidarr" hx-target="this" hx-swap="outerHTML">
+          <input type="hidden" name="mbid" value="{{ r.mbid }}">
+          {% if r.in_lidarr and r.tracks and r.have >= r.tracks %}<span class="note">{{ icon('ok', 14) }} {{ _("in Lidarr vollständig") }}</span>
+          {% else %}<button class="btn small" title="{{ _('Album in Lidarr überwachen und suchen lassen') if r.in_lidarr else _('Album (und Künstler, falls neu) in Lidarr anlegen und suchen lassen') }}">{{ icon('arrow-down', 14) }}{{ _("In Lidarr suchen") if r.in_lidarr else _("An Lidarr") }}</button>{% endif %}
+        </form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
 {% elif results %}
   <div class="table-wrap"><table class="songs stack">
     <thead><tr><th>{{ _("Titel") }}</th><th class="opt">{{ _("Kanal") }}</th><th class="num">{{ _("Länge") }}</th><th><span class="sr-only">{{ _("Hinzufügen") }}</span></th></tr></thead>

@@ -1,0 +1,2 @@
+{% from "macros.html" import feedback %}
+<div class="list-done">{{ feedback(flash) }}{% if new_pl %}<p class="small muted">{{ _("Neue Playlist „{0}“ ohne Quelle angelegt; sie erscheint unter Playlists.", new_pl.name) }}</p>{% endif %}</div>

@@ -1,7 +1,7 @@
 """Einstellungen aus der Umgebung (.env im Stack-Ordner, per env_file).
 
-Alles Fachliche (Playlists, Grenzen) kommt spaeter in die Datenbank und wird in der Oberflaeche gepflegt;
-hier stehen nur Pfade, Adressen und Geheimnisse.
+Pfade, Adressen und Geheimnisse kommen nur aus der .env. Intervalle, Grenzen und Auswahlen lassen sich zusaetzlich unter
+System › Einstellungen aendern (prefs.py): ein dort gespeicherter Wert gilt vor dem aus der .env.
 """
 import logging
 import os
@@ -91,6 +91,14 @@ class Settings:
     radarr_api_key: str = field(default_factory=lambda: _env("RADARR_API_KEY"))
     sonarr_url: str = field(default_factory=lambda: _env("SONARR_URL", "http://sonarr:8989"))
     sonarr_api_key: str = field(default_factory=lambda: _env("SONARR_API_KEY"))
+    # Lidarr: whole albums from Add › Lidarr; songs Lidarr has a file of are left out of the upgrade scan.
+    # Profiles and root folder: Settings page (empty = the first one Lidarr lists).
+    lidarr_url: str = field(default_factory=lambda: _env("LIDARR_URL", "http://lidarr:8686"))
+    lidarr_api_key: str = field(default_factory=lambda: _env("LIDARR_API_KEY"))
+    lidarr_quality_profile: int = field(default_factory=lambda: int(_env("LIDARR_QUALITY_PROFILE", "0") or 0))
+    lidarr_metadata_profile: int = field(default_factory=lambda: int(_env("LIDARR_METADATA_PROFILE", "0") or 0))
+    lidarr_root: str = field(default_factory=lambda: _env("LIDARR_ROOT_FOLDER"))
+    lidarr_skip_upgrades: bool = field(default_factory=lambda: _env("LIDARR_SKIP_UPGRADES", "true").lower() not in ("0", "false", "no", "off"))
     # Jellyfin: Bibliotheks-Scan anstossen (API-Key unter Dashboard > API-Schluessel)
     jellyfin_url: str = field(default_factory=lambda: _env("JELLYFIN_URL", "http://jellyfin:8096"))
     jellyfin_api_key: str = field(default_factory=lambda: _env("JELLYFIN_API_KEY"))
@@ -208,6 +216,7 @@ class Settings:
               if server in ("navidrome", "") and self.music_server_env not in ("none", "off", "false") else []),
             *([{"name": "Plex", "ok": bool(self.plex_token), "need": "PLEX_TOKEN"}] if server == "plex" else []),
             {"name": "Radarr", "ok": bool(self.radarr_api_key), "need": "RADARR_API_KEY"},
+            *([{"name": "Lidarr", "ok": True, "need": "LIDARR_API_KEY"}] if self.lidarr_api_key else []),
             {"name": "Sonarr", "ok": bool(self.sonarr_api_key), "need": "SONARR_API_KEY"},
             {"name": "Jellyfin", "ok": bool(self.jellyfin_api_key), "need": "JELLYFIN_API_KEY"},
             {"name": "TMDB", "ok": bool(self.tmdb_token), "need": "TMDB_TOKEN"},

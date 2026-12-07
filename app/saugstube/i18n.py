@@ -107,7 +107,7 @@ STORED = ["von Hand gewählt", "andere Aufnahme", "Fingerabdruck", "MusicBrainz 
           "Release lädt schon für einen anderen Titel", "Download nicht gestartet", "Indexer gesperrt",
           "Suche fehlgeschlagen", "aus vorhandenem Album", "Kandidat", "von Hand", "Video statt Musik",
           "Format zu schlecht", "Karaoke/Cover/Tribute", "anderer Künstler", "andere Fassung", "schon versucht",
-          "kein Treffer", "keine Treffer", "über Album", "· Ersatz:"]
+          "kein Treffer", "keine Treffer", "über Album", "· Ersatz:", "in Lidarr vorhanden"]
 
 
 def stored(text: str) -> str:
