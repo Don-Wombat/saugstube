@@ -10,6 +10,9 @@ change between minor versions, and the release notes say how.
   `STREAM_TAG=` (empty) now hides the box instead of trying to create a tag without a name. The services guide explains
   the download client priorities Radarr/Sonarr need, so tagged downloads really go to AltMount.
 
+### Changed
+- README lists the AltMount streaming option under Movies and shows and in the requirements.
+
 ## [0.18.0] - 2026-12-07
 
 Updating needs no change. Lidarr is optional: set `LIDARR_URL` and `LIDARR_API_KEY` in `.env` (see `.env.example`).

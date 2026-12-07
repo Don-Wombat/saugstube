@@ -80,6 +80,9 @@ flowchart LR
   country, "because you watched" from Jellyfin, new seasons of your Sonarr shows). Add to Radarr or Sonarr with profile,
   folder and seasons in two clicks.
 - **Library** of Radarr and Sonarr with monitoring, search, removal and a live download queue.
+- **Stream instead of download**: tick *stream (AltMount)* when adding a movie or show, and Radarr/Sonarr hand it to
+  [AltMount](https://github.com/kipsilabs/altmount), which streams the release straight from Usenet instead of storing it
+  ([setup](docs/services.md#radarr-and-sonarr)).
 
 **Usenet**
 - Search all indexers through Prowlarr, upload NZB files, schedule downloads, move finished ones into a target folder.
@@ -119,6 +122,7 @@ matching part of the UI tells you what is missing.
 | Navidrome, Jellyfin or Plex | playing the music; library scan after changes (Navidrome also: playlists, stars) |
 | Prowlarr + SABnzbd | Usenet search, upgrades, NZB downloads |
 | Radarr + Sonarr | movies and shows |
+| AltMount | streaming movies and shows from Usenet instead of downloading them |
 | Lidarr | whole albums; its songs are skipped by the upgrade scan |
 | TMDB API token (free) | Discover for movies and shows |
 | Jellyfin | "because you watched" shelf |
