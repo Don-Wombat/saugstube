@@ -99,7 +99,7 @@ flowchart LR
   <img src="docs/screenshots/mobile-upgrades.png" width="260" alt="Upgrades on a phone">
 </p>
 
-Screenshots come from the demo mode (`DEMO=true`).
+Screenshots come from the demo mode (`DEMO=true`), the Discover shelves from TMDB.
 
 ## Requirements
 
