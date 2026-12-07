@@ -95,7 +95,7 @@ docker compose pull && docker compose up -d
 ```
 
 System › Tasks shows a hint when a new release is out. yt-dlp is not part of the image: it lives in `data/venv` and updates
-itself at start and once a day. To stay on a version, set `SAUGSTUBE_VERSION=0.17.0` in `.env`.
+itself at start and once a day. To stay on a version, set `SAUGSTUBE_VERSION=0.18.0` in `.env`.
 
 ## Demo
 

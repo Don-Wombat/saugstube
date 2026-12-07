@@ -10,7 +10,7 @@ body:
     attributes:
       label: Saugstube version
       description: System › Tasks › Tools, or the image tag
-      placeholder: 0.17.0
+      placeholder: 0.18.0
     validations:
       required: true
   - type: textarea

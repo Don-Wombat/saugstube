@@ -3,7 +3,9 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org); until 1.0 settings and folder names may still
 change between minor versions, and the release notes say how.
 
-## [Unreleased]
+## [0.18.0] - 2026-12-07
+
+Updating needs no change. Lidarr is optional: set `LIDARR_URL` and `LIDARR_API_KEY` in `.env` (see `.env.example`).
 
 ### Added
 - **Spotify and Deezer** playlists and albums as a source. The tracks are looked up on YouTube Music (official audio first)
