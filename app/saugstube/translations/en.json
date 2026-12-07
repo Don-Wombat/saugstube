@@ -404,6 +404,7 @@
  "Lidarr: Qualitätsprofil, Metadatenprofil oder Root-Ordner fehlt (in Lidarr anlegen).": "Lidarr: quality profile, metadata profile or root folder missing (create one in Lidarr).",
  "Lidarr: ganze Alben suchen und an Lidarr übergeben; Lidarr lädt sie mit seinen eigenen Indexern und Profilen.": "Lidarr: search whole albums and hand them to Lidarr; Lidarr downloads them with its own indexers and profiles.",
  "Lidarr: unbekanntes Album.": "Lidarr: unknown album.",
+ "Lidarr: unerwartete Antwort (LIDARR_URL und URL-Basis prüfen)": "Lidarr: unexpected answer (check LIDARR_URL and the URL base)",
  "Link": "Link",
  "Liste": "List",
  "Liste leer oder nicht abrufbar: {0}": "List empty or not available: {0}",

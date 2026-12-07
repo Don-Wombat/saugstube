@@ -364,3 +364,54 @@ def test_lidarr_settings_and_results_render(logged_in, clean_prefs, monkeypatch)
     assert "Gespeichert" in r.text and settings.lidarr_quality_profile == 5
     r = logged_in.post("/add/search", data={"src": "lidarr", "q": "daft punk"}, headers={"HX-Request": "true"})
     assert r.status_code == 200 and "Discovery" in r.text and MBID in r.text and "An Lidarr" in r.text
+
+
+# --- Review fixes ---------------------------------------------------------------------------------------------------
+def test_kind_by_host_only():
+    assert listsrc.kind("http://192.168.1.1/admin?x=link.deezer.com/abc") is None
+    assert listsrc.kind("https://evil.example/open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M") is None
+    assert listsrc.kind("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M") == "spotify"
+    with pytest.raises(manage.UserError):
+        manage.check_playlist_url("http://192.168.1.1/admin?x=link.deezer.com/abc")
+
+
+def test_numbers_in_artist_names_stay():
+    items, _ = listsrc.parse_list("50 Cent - In Da Club\n3 Doors Down - Kryptonite\n311 - Amber\n2) Robyn - Hang With Me")
+    assert [(i["artist"], i["title"]) for i in items] == [("50 Cent", "In Da Club"), ("3 Doors Down", "Kryptonite"),
+                                                         ("311", "Amber"), ("Robyn", "Hang With Me")]
+
+
+def test_lidarr_html_answer_is_lidarr_error(monkeypatch):
+    _mock(monkeypatch, lambda req: httpx.Response(200, text="<html>login</html>"))
+    monkeypatch.setattr(settings, "lidarr_api_key", "k")
+    with pytest.raises(lidarr.LidarrError, match="URL"):
+        run(lidarr.options())
+    assert run(lidarr.Library().album_of("Daft Punk", "One More Time")) is None
+
+
+async def test_spotify_cap_does_not_remove(env):
+    pid = db.ex("INSERT INTO playlists(name,url,created) VALUES(?,?,?)", ("SpotCap", "https://open.spotify.com/playlist/capcapcapcap", db.now_iso()))
+    env["entries"] = [_sp(i, f"T{i}") for i in range(100)]
+    await sync.sync_playlist(db.one("SELECT * FROM playlists WHERE id=?", (pid,)), scheduler.Ctx("sync"))
+    env["entries"] = [_sp(1000, "Neu")] + [_sp(i, f"T{i}") for i in range(99)]   # new song on top, T99 out of view
+    st = await sync.sync_playlist(db.one("SELECT * FROM playlists WHERE id=?", (pid,)), scheduler.Ctx("sync"))
+    assert st["removed"] == 0 and db.one("SELECT status FROM tracks WHERE playlist_id=? AND source_id='sp99'", (pid,))["status"] != "removed"
+
+
+async def test_trigger_survives_reschedule(monkeypatch):
+    runs = []
+
+    async def fn(ctx):
+        runs.append(1)
+        return "ok"
+    job = scheduler.Job("test-resched", "Test", fn, every=3600)
+    scheduler.register(job)
+    job._wake = asyncio.Event()
+    task = asyncio.create_task(scheduler._loop(job))
+    await asyncio.sleep(0.05)
+    scheduler.trigger("test-resched")
+    scheduler.set_interval("test-resched", 7200)
+    await asyncio.sleep(0.2)
+    task.cancel()
+    scheduler.JOBS.pop("test-resched", None)
+    assert runs == [1]

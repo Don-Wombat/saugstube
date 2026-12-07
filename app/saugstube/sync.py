@@ -119,7 +119,9 @@ def _store_entries(pl, entries: list, now: str, run: str, stats: dict) -> None:
               (pid, e.source, e.id, e.url, e.title, e.artist, e.artist, e.duration, pos, now, now, run))
     # Notbremse: ploetzlich viel kuerzere Liste (Teilantwort, Konto-Problem) -> nichts aufraeumen
     before = pl["entries"] or 0
-    if before > 20 and len(entries) < before * SHRINK_GUARD:
+    if listsrc.kind(pl["url"]) == "spotify" and len(entries) >= listsrc.SPOTIFY_MAX:
+        pass   # Spotify shows only the first 100: a track beyond them is not gone, just out of view
+    elif before > 20 and len(entries) < before * SHRINK_GUARD:
         db.event("sync", tr("{0}: nur {1} statt {2} Einträge, Aufräumen ausgesetzt", name, len(entries), before), "warn")
     else:
         stats["removed"] = db.changed("""UPDATE tracks SET status='removed', updated=? WHERE playlist_id=? AND lokal=0

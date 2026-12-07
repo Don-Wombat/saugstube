@@ -5,6 +5,7 @@ searched under Add › Lidarr is added to Lidarr (the artist too, if new, withou
 Lidarr searches it with its own indexers and download client. The upgrade scan skips a song when Lidarr holds a file of it
 (LIDARR_SKIP_UPGRADES, on by default): Lidarr already keeps that one in the quality its profile asks for.
 """
+import asyncio
 import logging
 import re
 import unicodedata
@@ -16,6 +17,7 @@ from .i18n import tr
 
 log = logging.getLogger("saugstube.lidarr")
 TIMEOUT = httpx.Timeout(30.0, connect=5.0)
+QUICK = httpx.Timeout(5.0, connect=3.0)   # settings page: do not keep it waiting for a Lidarr that is down
 SPLIT_ARTISTS = re.compile(r"\s*(?:,|&|\+|/|\bx\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\bund\b|\band\b)\s*", re.I)
 EXTRA = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]|\s+-\s+.*$")   # "(Remastered 2011)", "[Live]", " - Radio Edit"
 
@@ -28,11 +30,11 @@ def configured() -> bool:
     return bool(settings.lidarr_api_key)
 
 
-async def call(method: str, path: str, **kw):
+async def call(method: str, path: str, timeout: httpx.Timeout = TIMEOUT, **kw):
     if not settings.lidarr_api_key:
         raise LidarrError(tr("Lidarr: API-Key fehlt (LIDARR_API_KEY)"))
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT) as c:
+        async with httpx.AsyncClient(timeout=timeout) as c:
             r = await c.request(method, f"{settings.lidarr_url.rstrip('/')}/api/v1/{path}",
                                 headers={"X-Api-Key": settings.lidarr_api_key}, **kw)
     except httpx.HTTPError as e:
@@ -46,7 +48,10 @@ async def call(method: str, path: str, **kw):
         except ValueError:
             msg = r.text[:200]
         raise LidarrError(f"Lidarr: {msg or f'HTTP {r.status_code}'}")
-    return r.json() if r.content else None
+    try:
+        return r.json() if r.content else None
+    except ValueError:   # HTML from a login page or a wrong URL base
+        raise LidarrError(tr("Lidarr: unerwartete Antwort (LIDARR_URL und URL-Basis prüfen)")) from None
 
 
 async def version() -> str:
@@ -55,9 +60,9 @@ async def version() -> str:
 
 async def options() -> dict:
     """Quality and metadata profiles and root folders, for the settings page and as defaults."""
-    return {"quality": [(p["id"], p["name"]) for p in await call("GET", "qualityprofile") or []],
-            "metadata": [(p["id"], p["name"]) for p in await call("GET", "metadataprofile") or []],
-            "roots": [r["path"] for r in await call("GET", "rootfolder") or []]}
+    q, m, r = await asyncio.gather(*(call("GET", p, timeout=QUICK) for p in ("qualityprofile", "metadataprofile", "rootfolder")))
+    return {"quality": [(p["id"], p["name"]) for p in q or []], "metadata": [(p["id"], p["name"]) for p in m or []],
+            "roots": [x["path"] for x in r or []]}
 
 
 def _cover(item: dict) -> str | None:

@@ -40,6 +40,7 @@ class Job:
     _task: asyncio.Task | None = field(default=None, repr=False)
     _cancel: bool = field(default=False, repr=False)
     _resched: bool = field(default=False, repr=False)
+    _triggered: bool = field(default=False, repr=False)
 
 
 JOBS: dict[str, Job] = {}
@@ -113,13 +114,15 @@ async def _loop(job: Job) -> None:
         except asyncio.TimeoutError:
             pass
         job._wake.clear()
+        triggered, job._triggered = job._triggered, False
         if job._resched:   # interval changed (settings page): new date from the last run, no run now
             job._resched = False
             row = db.one("SELECT finished FROM jobs WHERE name=?", (job.name,))
             last = _parse(row["finished"]) if row else None
             nxt = max((last or datetime.now(timezone.utc)) + timedelta(seconds=job.every), datetime.now(timezone.utc) + timedelta(seconds=60)) \
                 if job.every else None
-            continue
+            if not triggered:   # a "run now" that came in at the same time still runs
+                continue
         await run(job)
         nxt = datetime.now(timezone.utc) + timedelta(seconds=job.every) if job.every else None
 
@@ -137,6 +140,7 @@ def trigger(name: str) -> bool:
     job = JOBS.get(name)
     if not job or job._wake is None or is_running(name):
         return False
+    job._triggered = True
     job._wake.set()
     return True
 

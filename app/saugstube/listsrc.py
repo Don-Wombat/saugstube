@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import unicodedata
+from urllib.parse import urlparse
 
 import httpx
 
@@ -37,7 +38,8 @@ UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, 
 
 SPOTIFY_RE = re.compile(r"(?:open\.spotify\.com/(?:intl-[a-z-]+/)?(?:embed/)?|spotify:)(playlist|album)[/:]([A-Za-z0-9]{10,40})")
 DEEZER_RE = re.compile(r"deezer\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?(playlist|album)/(\d+)")
-SHORT_HOSTS = ("link.deezer.com", "deezer.page.link", "spotify.link", "spoti.fi")
+SPOTIFY_HOSTS, SPOTIFY_SHORT = {"open.spotify.com"}, {"spotify.link", "spoti.fi"}
+DEEZER_HOSTS, DEEZER_SHORT = {"deezer.com", "www.deezer.com"}, {"link.deezer.com", "deezer.page.link"}
 NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', re.S)
 
 
@@ -45,19 +47,30 @@ class ListError(RuntimeError):
     pass
 
 
+def _host(url: str) -> str:
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return ""
+    return (u.hostname or "").lower() if u.scheme in ("http", "https") else ""
+
+
 def kind(url: str) -> str | None:
-    """spotify | deezer | None (anything else: SoundCloud/YouTube via yt-dlp)."""
+    """spotify | deezer | None (anything else: SoundCloud/YouTube via yt-dlp). Decided by the host, never by a substring."""
     u = (url or "").strip()
-    if SPOTIFY_RE.search(u) or any(h in u for h in ("spotify.link/", "spoti.fi/")):
+    if re.match(r"spotify:(playlist|album):[A-Za-z0-9]+$", u):
         return "spotify"
-    if DEEZER_RE.search(u) or any(h in u for h in ("link.deezer.com/", "deezer.page.link/")):
+    host = _host(u)
+    if host in SPOTIFY_HOSTS | SPOTIFY_SHORT:
+        return "spotify"
+    if host in DEEZER_HOSTS | DEEZER_SHORT:
         return "deezer"
     return None
 
 
 async def _resolve(url: str) -> str:
     """Short links (link.deezer.com, spotify.link) lead to the real page."""
-    if not any(h in url for h in SHORT_HOSTS):
+    if _host(url) not in SPOTIFY_SHORT | DEEZER_SHORT:
         return url
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True, headers=UA) as c:
@@ -181,7 +194,7 @@ TITLE_COLS = ("track name", "track title", "track", "title", "song", "song name"
 ARTIST_COLS = ("artist name(s)", "artist names", "artist name", "artists", "artist", "interpret", "künstler", "kuenstler")
 DUR_COLS = ("duration (ms)", "duration_ms", "duration", "length", "time", "dauer", "länge")
 SEP = re.compile(r"\s+[-–—]\s+|\t")
-NUMBERING = re.compile(r"^\s*\d{1,4}[.)]?\s+(?=\S)")
+NUMBERING = re.compile(r"^\s*\d{1,4}[.)]\s+(?=\S)")   # "1. " / "01) ", not "50 Cent"
 TRAIL_DUR = re.compile(r"\s*[\(\[]?\b(\d{1,2}):([0-5]\d)\b[\)\]]?\s*$")
 
 
