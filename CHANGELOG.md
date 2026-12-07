@@ -17,6 +17,9 @@ change between minor versions, and the release notes say how.
   and Lidarr profiles without editing `.env` or restarting. Paths, addresses and secrets stay in `.env`.
 
 ### Fixed
+- Playlists page: adding, renaming or pausing a playlist no longer rearranges the cards into a different number of columns;
+  a long link without a break point (Spotify) no longer makes the page wider than a phone screen.
+- Lidarr search: album covers show again (Lidarr now serves them from `images.lidarr.audio`), as small thumbnails.
 - Demo mode with a real `TMDB_TOKEN`: no shelves built from made-up shows ("Because you watched", new seasons), only real TMDB
   shelves.
 

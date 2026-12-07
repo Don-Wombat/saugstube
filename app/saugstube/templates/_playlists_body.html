@@ -1,7 +1,7 @@
 {% from "macros.html" import icon, info, feedback, qstrand, state, empty %}
 {# Ganzer Bereich wird nach jeder Aktion neu geliefert: Hinweis oben, betroffene Zeile hervorgehoben (just). #}
 <div id="pl-body" class="grid pin">
-  <div class="card">
+  <div class="card" id="pl-list" data-anchor>
     <div class="card-head"><h2>Playlists</h2>
       <button class="btn small" hx-post="/playlists/sync" hx-target="#pl-body" hx-swap="outerHTML"{% if sync_running %} disabled title="{{ _('Sync läuft') }}"{% endif %}>{{ icon('retry', 14) }}{{ _("Jetzt abgleichen") }}</button>
     </div>
@@ -34,7 +34,7 @@
     {% else %}{{ empty(_('Noch keine Playlist.'), 'music', True) }}{% endif %}
   </div>
 
-  <div class="card">
+  <div class="card" id="pl-add" data-anchor>
     <div class="card-head"><h2>{{ _("Playlist hinzufügen") }}</h2>{{ info(_('SoundCloud: Likes (…/likes) oder ein Set. YouTube: Playlist-Link (…list=…). Geladen wird nur die oberste Ebene; gelikte Sets in den Likes werden übersprungen. Spotify und Deezer: öffentliche Playlist oder Album; die Titel werden auf YouTube gesucht (Spotify ohne Anmeldung höchstens 100). Der Name wird Ordner unter Playlists/ und Playlist im Musik-Server.')) }}</div>
     <form class="fields" hx-post="/playlists" hx-target="#pl-body" hx-swap="outerHTML">
       <div class="fld"><label for="np-name">{{ _("Name") }}</label><input id="np-name" name="name" required maxlength="60" placeholder="{{ _('z. B. Techno') }}"></div>
@@ -43,7 +43,7 @@
     </form>
   </div>
 
-  <div class="card">
+  <div class="card" id="pl-cookies" data-anchor>
     <div class="card-head"><h2>{{ _("Cookies für yt-dlp") }}</h2>{{ info(_('Für altersbeschränkte Videos und Bot-Prüfungen. Im Browser (angemeldet bei YouTube) mit einer Erweiterung wie „Get cookies.txt LOCALLY“ als Netscape-Datei exportieren und hier hochladen. Wird nur lokal unter /data gespeichert.')) }}</div>
     {% if cookies %}
       <div class="facts">

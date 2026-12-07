@@ -71,7 +71,7 @@ def _cover(item: dict) -> str | None:
     for img in item.get("images") or []:
         url = img.get("remoteUrl") or img.get("url") or ""
         if img.get("coverType") == "cover" and arr.remote_allowed(url):
-            return url
+            return re.sub(r"(coverartarchive\.org/.+)-1200(\.jpg)$", r"\1-250\2", url)   # 44 px thumbnail: 30 KB, not 400
     return None
 
 

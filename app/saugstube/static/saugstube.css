@@ -71,7 +71,7 @@
 @media (max-width: 700px) { .songs .opt { display: none; } }
 
 /* === 5 PLAYLISTS ==================================================== */
-.pl-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.pl-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; min-width: 0; }   /* flex item of the li: lets long links without a break point wrap */
 .pl-row .grow { flex: 1 1 260px; min-width: 0; }
 .pl-row .url { font: 400 12px var(--mono); color: var(--text-3); overflow-wrap: anywhere; }
 .pl-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

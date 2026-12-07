@@ -415,3 +415,11 @@ async def test_trigger_survives_reschedule(monkeypatch):
     task.cancel()
     scheduler.JOBS.pop("test-resched", None)
     assert runs == [1]
+
+
+def test_lidarr_cover_current_host_small():
+    """Lidarr's search serves covers from images.lidarr.audio (live check 2026-12-07); the list asks for the 250 px file."""
+    from saugstube import lidarr
+    url = "https://images.lidarr.audio/cache/https://coverartarchive.org/release/ebace3d6/24722209953-1200.jpg"
+    assert lidarr._cover({"images": [{"coverType": "cover", "remoteUrl": url}]}) == url.replace("-1200.jpg", "-250.jpg")
+    assert lidarr._cover({"images": [{"coverType": "cover", "remoteUrl": "https://evil.example/x.jpg"}]}) is None

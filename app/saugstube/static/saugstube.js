@@ -540,7 +540,13 @@ window.Saug = (function () {
     const cards = pinCards(g);
     const fit = Math.max(1, Math.floor((g.clientWidth + PIN_GAP) / (PIN_MIN + PIN_GAP)));
     g._pinCol = g._pinCol || new WeakMap();
-    if (force || g._pinFit !== fit || !cards.some((c) => g._pinCol.has(c))) {
+    const carried = !g._pinK && g.id && pinCarry.get(g.id);
+    if (carried) {   // Nachfolger eines per outerHTML ersetzten Rasters: dessen Spalten uebernehmen statt neu verteilen
+      pinCarry.delete(g.id);
+      if (!force && carried.fit === fit) { g._pinFit = fit; g._pinK = carried.k; g._pinColId = carried.cols; g.setAttribute("data-cols", String(carried.k)); }
+    }
+    const known = (c) => g._pinCol.has(c) || (c.id && g._pinColId && g._pinColId.has(c.id));
+    if (force || g._pinFit !== fit || !cards.some(known)) {
       // neu verteilen: Hoehen bei voller Spaltenzahl messen, Spaltenzahl waehlen, der Reihe nach auf Spalten aufteilen
       g._pinFit = fit;
       g.setAttribute("data-cols", String(Math.max(1, Math.min(fit, cards.length))));
@@ -582,6 +588,17 @@ window.Saug = (function () {
     grids.forEach((g) => pinLayout(g));
     keep(a);
   }) : null;
+  // Ein Klick, dessen Antwort das ganze Raster ersetzt (hx-swap="outerHTML" auf .grid.pin, z. B. #pl-body), legte die
+  // Spalten neu fest: auf der Playlist-Seite sprangen die Karten nach "Hinzufuegen" von zwei auf eine Spalte (Live-Test
+  // 2026-12-07). Das alte Raster gibt Spaltenzahl und Spalte je Karten-id an seinen Nachfolger mit derselben id weiter.
+  const pinCarry = new Map();
+  document.addEventListener("htmx:beforeSwap", (e) => {
+    const t = e.detail.target;
+    if (!t || !t.querySelectorAll) return;
+    [t, ...t.querySelectorAll(".grid.pin[id]")].forEach((g) => {
+      if (g.matches(".grid.pin[id]") && g._pinK) pinCarry.set(g.id, { k: g._pinK, fit: g._pinFit, cols: new Map(g._pinColId || []) });
+    });
+  });
   const pinAll = () => document.querySelectorAll(".grid.pin").forEach((g) => pinLayout(g));
   document.addEventListener("DOMContentLoaded", pinAll);
   window.addEventListener("load", pinAll);
