@@ -528,7 +528,7 @@ async def discover_add_movie(request: Request):
     form = await request.form()
     tid = _int(form.get("tmdb"))
     a = arr.radarr
-    stream = form.get("stream") == "1"
+    stream = form.get("stream") == "1" and bool(settings.stream_tag)
     try:
         found = await a.lookup(f"tmdb:{tid}")
         item = next((x for x in found or [] if x.get("tmdbId") == tid), None)
@@ -566,7 +566,7 @@ async def discover_add_tv(request: Request):
     # zur Wahl gezeigte Staffeln (TMDB-Nummern); Sonarr-Staffeln ausserhalb davon bleiben unveraendert (arr._season_list)
     shown = {_int(v) for v in form.getlist("shown") if _int(v) > 0} or None
     future = form.get("future") == "1"
-    stream = form.get("stream") == "1"
+    stream = form.get("stream") == "1" and bool(settings.stream_tag)
     a = arr.sonarr
     try:
         sid = ((await video_status("tv")).get(f"tv-{tid}") or {}).get("id")

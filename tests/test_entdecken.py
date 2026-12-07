@@ -469,3 +469,37 @@ def test_library_key_ascii():
     assert discover._name_key("Die Ärzte", "Männer sind Schweine") == discover._name_key("Die Aerzte", "Maenner sind Schweine")
     assert discover._name_key("P!nk feat. X", "So What (Official Video)") == discover._name_key("Pink", "So What")
     assert discover._name_key("311", "Amber") != discover._name_key("312", "Amber")
+
+
+def test_stream_box_tags_movie_and_series(logged_in, fake_tmdb, fake_arr, monkeypatch):
+    """The "stream (AltMount)" box in Discover puts STREAM_TAG on the new movie/series; without it no tag is sent."""
+    calls, state = fake_arr
+    asked = []
+
+    async def tag_id(self, label):
+        asked.append((self.kind, label))
+        return 7
+    monkeypatch.setattr(arr.Arr, "tag_id", tag_id)
+    monkeypatch.setattr(settings, "stream_tag", "altmount")
+    logged_in.post("/entdecken/add/movie", data={"tmdb": "60", "profile": "4", "root": "/media/x", "stream": "1"})
+    assert next(c for c in calls if c[1] == "POST" and c[2] == "movie")[3]["json"]["tags"] == [7]
+    state["series"] = False
+    r = logged_in.post("/entdecken/add/tv", data={"tmdb": "7", "season": ["1"], "profile": "4", "root": "/media/x", "stream": "1"})
+    assert next(c for c in calls if c[1] == "POST" and c[2] == "series")[3]["json"]["tags"] == [7]
+    assert asked == [("movie", "altmount"), ("series", "altmount")]
+    assert "Tag „altmount“" in r.text and "„stream“" not in r.text   # the stage line names the configured tag
+    calls.clear()
+    logged_in.post("/entdecken/add/movie", data={"tmdb": "60", "profile": "4", "root": "/media/x"})
+    assert not next(c for c in calls if c[1] == "POST" and c[2] == "movie")[3]["json"].get("tags")
+    assert len(asked) == 2
+
+
+def test_stream_box_hidden_without_tag(logged_in, fake_tmdb, fake_arr, monkeypatch):
+    """STREAM_TAG= (empty): no box, and a posted stream=1 creates no nameless tag."""
+    calls, state = fake_arr
+    state["series"] = False
+    monkeypatch.setattr(settings, "stream_tag", "")
+    assert 'name="stream"' not in logged_in.get("/entdecken/d/tv-7").text
+    logged_in.post("/entdecken/add/movie", data={"tmdb": "60", "profile": "4", "root": "/media/x", "stream": "1"})
+    assert not any(c[2] == "tag" for c in calls)
+    assert not next(c for c in calls if c[1] == "POST" and c[2] == "movie")[3]["json"].get("tags")

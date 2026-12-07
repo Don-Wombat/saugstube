@@ -51,8 +51,13 @@ The music server's library folder must be `MUSIC_DIR` (the `.m3u` files use path
 ## Radarr and Sonarr
 
 `RADARR_URL`/`RADARR_API_KEY`, `SONARR_URL`/`SONARR_API_KEY` (Settings › General). Needed for *Movies & Shows* and for adding
-from *Discover*. Each needs at least one root folder and a quality profile. `STREAM_TAG` (default `stream`) only matters if
-you route some downloads to a streaming client such as AltMount by tag.
+from *Discover*. Each needs at least one root folder and a quality profile.
+
+The **stream (AltMount)** box when adding a movie or show puts the tag `STREAM_TAG` (default `stream`, created if missing) on
+it. Radarr/Sonarr decide where the download goes, so set them up once: give the streaming client (AltMount) the tag `stream`
+and *Client Priority* 1, and leave SABnzbd without a tag at a higher number such as 50 (*Show Advanced*). A client without a
+tag is used for everything, tagged items included, so without the priorities a tagged movie may still go to SABnzbd. Set
+`STREAM_TAG=` (empty) to hide the box if you don't stream.
 
 ## Lidarr
 

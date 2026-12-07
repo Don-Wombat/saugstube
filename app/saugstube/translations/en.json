@@ -1054,7 +1054,7 @@
  "{0}: „{1}“ über eigenen Link geladen": "{0}: “{1}” downloaded from own link",
  "{0}–{1} von {2}": "{0}–{1} of {2}",
  "· Ersatz:": "· substitute:",
- "· Tag „stream“ (AltMount)": "· tag “stream” (AltMount)",
+ "· Tag „{0}“ (AltMount)": "· tag “{0}” (AltMount)",
  "· beendet": "· ended",
  "· noch {0}": "· {0} left",
  "· nächste Folge {0}": "· next episode {0}",

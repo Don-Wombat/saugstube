@@ -14,7 +14,7 @@
       <select class="inp" name="profile" aria-label="{{ _('Qualitätsprofil') }}">{% for p in profiles %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
       <select class="inp" name="root" aria-label="{{ _('Ordner') }}">{% for f in roots %}<option value="{{ f.path }}">{{ f.path }}</option>{% endfor %}</select>
       <label class="small"><input type="checkbox" name="search" value="1" checked> {{ _("gleich suchen") }}</label>
-      <label class="small" title="{{ _('Setzt den Tag „{0}“: Radarr/Sonarr geben den Download an AltMount (Usenet-Streaming)', settings.stream_tag) }}"><input type="checkbox" name="stream" value="1"> {{ _("streamen (AltMount)") }}</label>
+      {% if settings.stream_tag %}<label class="small" title="{{ _('Setzt den Tag „{0}“: Radarr/Sonarr geben den Download an AltMount (Usenet-Streaming)', settings.stream_tag) }}"><input type="checkbox" name="stream" value="1"> {{ _("streamen (AltMount)") }}</label>{% endif %}
       <button class="btn small">{{ icon('plus', 14) }}{{ _("Hinzufügen") }}</button>
     </form>{% endif %}
   </li>

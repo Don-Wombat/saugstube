@@ -72,7 +72,7 @@
       {% if roots|length > 1 %}<div class="fld"><label for="dd-root">{{ _("Ordner") }}</label>
         <select id="dd-root" name="root">{% for f in roots %}<option value="{{ f.path }}">{{ f.path }}</option>{% endfor %}</select></div>
       {% elif roots %}<input type="hidden" name="root" value="{{ roots[0].path }}">{% endif %}
-      <label class="dd-check" title="{{ _('Setzt den Tag „{0}“: {1} gibt den Download an AltMount (Usenet-Streaming)', settings.stream_tag, arr_name) }}"><input type="checkbox" name="stream" value="1"> {{ _("streamen (AltMount)") }}</label>
+      {% if settings.stream_tag %}<label class="dd-check" title="{{ _('Setzt den Tag „{0}“: {1} gibt den Download an AltMount (Usenet-Streaming)', settings.stream_tag, arr_name) }}"><input type="checkbox" name="stream" value="1"> {{ _("streamen (AltMount)") }}</label>{% endif %}
       {% endif %}
       <div class="dd-btns"><button class="btn primary">{{ icon('plus', 14) }}{% if kind == 'movie' %}{{ _("Zu Radarr hinzufügen") }}{% elif st.id %}{{ _("Staffelauswahl speichern") }}{% else %}{{ _("Zu Sonarr hinzufügen") }}{% endif %}</button></div>
       <div class="dd-result" role="status"></div>

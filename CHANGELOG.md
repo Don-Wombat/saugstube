@@ -3,6 +3,13 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org); until 1.0 settings and folder names may still
 change between minor versions, and the release notes say how.
 
+## [Unreleased]
+
+### Fixed
+- "stream (AltMount)": the line under a new movie or show names the tag from `STREAM_TAG` instead of always "stream".
+  `STREAM_TAG=` (empty) now hides the box instead of trying to create a tag without a name. The services guide explains
+  the download client priorities Radarr/Sonarr need, so tagged downloads really go to AltMount.
+
 ## [0.18.0] - 2026-12-07
 
 Updating needs no change. Lidarr is optional: set `LIDARR_URL` and `LIDARR_API_KEY` in `.env` (see `.env.example`).

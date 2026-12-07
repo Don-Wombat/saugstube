@@ -6,7 +6,7 @@
     {% for s in steps %}<span class="{{ 'on' if loop.index0 < st.step or (loop.index0 == st.step and st.done and st.step == 4) else ('cur' if loop.index0 == st.step else '') }}">{{ s }}</span>{% endfor %}
   </div>
   <div class="vstage-label">{% if st.done and st.step == 4 %}{{ icon('ok', 14) }}{% elif st.done %}{{ icon('warn', 14) }}{% else %}{{ icon('wait', 14, 'spin') }}{% endif %}
-    {{ st.label }}{% if stream %} {{ _("· Tag „stream“ (AltMount)") }}{% endif %}</div>
+    {{ st.label }}{% if stream %} {{ _("· Tag „{0}“ (AltMount)", settings.stream_tag) }}{% endif %}</div>
   {% if st.step == 2 and st.pct is not none %}<div class="progress" role="progressbar" aria-valuenow="{{ st.pct }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ st.pct }}%"></span></div>{% endif %}
   {% if st.detail %}<div class="detail muted small">{{ st.detail }}</div>{% endif %}
 </div>

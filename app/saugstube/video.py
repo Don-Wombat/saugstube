@@ -173,7 +173,7 @@ async def video_add(request: Request):
         return render(request, "_add_done.html", ok=False, text=tr("Treffer abgelaufen, bitte erneut suchen."))
     _, kind, item = hit
     a = arr.get(kind)
-    stream = form.get("stream") == "1"
+    stream = form.get("stream") == "1" and bool(settings.stream_tag)
     try:
         tags = [await a.tag_id(settings.stream_tag)] if stream else None
         added = await a.add(item, _int(form.get("profile"), 0), str(form.get("root") or ""), form.get("search") == "1", tags)
