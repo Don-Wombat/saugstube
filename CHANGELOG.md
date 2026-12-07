@@ -12,6 +12,7 @@ change between minor versions, and the release notes say how.
 
 ### Changed
 - README lists the AltMount streaming option under Movies and shows and in the requirements.
+- Dependencies: httpx 0.29.0, mutagen 1.48.1, numpy 2.5.5.
 
 ## [0.18.0] - 2026-12-07
 

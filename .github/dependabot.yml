@@ -8,6 +8,10 @@ updates:
     directory: /app
     schedule:
       interval: weekly
+    ignore:
+      # a new Python (3.13 -> 3.15) needs wheels for numpy & co. on Alpine first; switched by hand, not by Dependabot
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
