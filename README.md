@@ -43,20 +43,6 @@ docker compose up -d
 Sign in at `http://<host>:8080` and open **System › Setup**: it checks every service and folder and tells you which `.env`
 line to change. Step by step, plus Unraid, TrueNAS and Portainer: [docs/installation.md](docs/installation.md).
 
-## How it works
-
-```mermaid
-flowchart LR
-  A[SoundCloud / YouTube playlist] -->|yt-dlp| B[(Music library<br>+ .m3u)]
-  B --> C[Daily upgrade scan]
-  C -->|search| D[Prowlarr]
-  D -->|whole release| E[SABnzbd]
-  E --> F{Check: fingerprint,<br>spectrum, length}
-  F -->|suggestion with previews| G[You decide]
-  G -->|replace| B
-  B -->|scan| H[Navidrome / Jellyfin / Plex]
-```
-
 ## Features
 
 **Music**
