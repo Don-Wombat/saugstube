@@ -10,7 +10,7 @@ YouTube, Spotify and Deezer playlists in sync with a local music library, finds 
 replaces them only after you have listened and approved, and gives you one place to discover and add movies and shows for
 Radarr and Sonarr.
 
-![Discover: shelves of movies with posters, one picked out large](docs/screenshots/discover.png)
+![Discover: shelves of movies with posters, and the detail panel of a movie with the button that adds it to Radarr](docs/screenshots/discover.webp)
 
 English and German interface · works on phones as a web app · image for amd64 and arm64
 
