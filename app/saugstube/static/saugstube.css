@@ -166,6 +166,12 @@ nav.tabs::-webkit-scrollbar { display: none; }
 @media (min-width: 481px) and (max-width: 700px) { nav.tabs { justify-content: flex-start; } nav.tabs a .nav-text { position: static; width: auto; height: auto; overflow: visible; clip: auto; } }
 @media (max-width: 480px) { nav.tabs { justify-content: space-around; } nav.tabs a { padding-left: 14px; padding-right: 14px; } }
 .subnav { border-bottom: 1px solid var(--line); background: var(--bg); }
+/* Striche unter Kopfzeile und Unterreitern enden buendig mit den Inhalten (main: 1200 px minus 16 px je Seite) statt am Bildschirmrand
+   (Nutzer, 2026-12-10). border-image statt border-color: Hoehe und Lage bleiben gleich. Handy: Karten gehen bis zum Rand, dort bleibt es. */
+@media (min-width: 701px) {
+  header.top, .subnav { --cut: max(16px, calc(50% - 584px));
+    border-image: linear-gradient(90deg, transparent var(--cut), var(--line) var(--cut), var(--line) calc(100% - var(--cut)), transparent calc(100% - var(--cut))) 0 0 1 0; }
+}
 .subnav-inner { max-width: 1200px; margin: 0 auto; padding: 0 16px; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .subnav-inner::-webkit-scrollbar { display: none; }
 .subnav a { display: inline-flex; align-items: center; gap: 6px; padding: 9px 10px 8px; white-space: nowrap; color: var(--text-2);

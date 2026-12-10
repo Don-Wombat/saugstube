@@ -11,6 +11,7 @@ change between minor versions, and the release notes say how.
   the download client priorities Radarr/Sonarr need, so tagged downloads really go to AltMount.
 
 ### Changed
+- The lines under the header and the sub navigation end flush with the content instead of running to the edges of the screen.
 - README lists the AltMount streaming option under Movies and shows and in the requirements.
 - Dependencies: httpx 0.29.0, mutagen 1.48.1, numpy 2.5.5.
 
