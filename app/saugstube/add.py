@@ -1,11 +1,13 @@
 """Seite Hinzufuegen: Suche (YouTube, SoundCloud, Usenet, Lidarr-Alben) bzw. direkter Link, Ziel-Playlist, Titelliste
 importieren, laufende Downloads."""
+import hashlib
 import logging
+from urllib.parse import quote, urlparse
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from . import db, downloads, lidarr, manage, services, ytdlp
+from . import db, discover, downloads, lidarr, manage, services, ytdlp, ytmusic
 from .web import render
 from .i18n import tr
 
@@ -85,13 +87,41 @@ async def add_search(request: Request):
                 url = r.get("url") or r.get("webpage_url") or ""
                 if src == "youtube" and not url.startswith("http"):
                     url = f"https://www.youtube.com/watch?v={r.get('id')}"
-                results.append({"id": r.get("id"), "url": url, "title": r.get("title") or "", "duration": r.get("duration"),
-                                "channel": r.get("channel") or r.get("uploader") or ""})
+                page = r.get("webpage_url") or url   # SoundCloud: url is the API address, webpage_url the track page
+                results.append({"id": r.get("id"), "url": url, "page": page, "title": r.get("title") or "", "duration": r.get("duration"),
+                                "channel": r.get("channel") or r.get("uploader") or "",
+                                "preview": preview_url(src, r.get("id"), page, r.get("duration"))})
     except Exception as e:  # noqa: BLE001 - Suche darf scheitern, die Seite zeigt den Grund
         log.warning("Suche %s fehlgeschlagen: %s", src, e)
         error = tr("Suche fehlgeschlagen: {0}", e)
     return render(request, "_add_results.html", src=src, results=results, pl=pl, q=q, up=up,
                   flash=(error, "warn") if error else (None if results else (tr("Keine Treffer."), "info")))
+
+
+# --- Hörprobe in der Suche: 30 s, wie unter Entdecken › Musik (gleicher Zwischenspeicher, erst beim Abspielen geladen) ----
+SOUNDCLOUD_HOSTS = {"soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"}
+
+
+def _soundcloud(url: str) -> bool:
+    """Only SoundCloud track pages: the preview route passes the address to yt-dlp, so nothing else may get through."""
+    u = urlparse(url or "")
+    return u.scheme == "https" and (u.hostname or "") in SOUNDCLOUD_HOSTS and u.path.count("/") >= 2
+
+
+def preview_url(src: str, vid, url: str, duration) -> str | None:
+    if src == "youtube" and vid and ytmusic.VIDEO_ID.match(str(vid)):
+        return f"/entdecken/hoerprobe/{vid}"
+    if src == "soundcloud" and _soundcloud(url):
+        return f"/add/hoerprobe?u={quote(url, safe='')}" + (f"&d={int(duration)}" if duration else "")
+    return None
+
+
+@router.get("/add/hoerprobe")
+async def add_preview(u: str = "", d: float | None = None):
+    if not _soundcloud(u):
+        return PlainTextResponse(tr("unbekannt"), status_code=404)
+    key = "sc-" + hashlib.sha1(u.encode()).hexdigest()[:16]
+    return await discover.serve_preview(key, u, discover.preview_start(d))
 
 
 @router.post("/add/lidarr", response_class=HTMLResponse)

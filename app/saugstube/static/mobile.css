@@ -172,6 +172,9 @@ table[data-keep-table] th, table[data-keep-table] td { padding: 8px 6px; }
 
 /* --- Hinzufuegen, Usenet-Suche: Treffer-Formulare in eigener Zeile ueber die volle Breite --- */
 .add-results .pl-actions { width: 100%; }
+main table.lst td.add-audio, .add-results td.add-audio { flex: 1 0 100%; }
+.add-results td.add-audio::before { content: none !important; }   /* der Player erklaert sich selbst */
+.add-audio audio { width: 100%; height: 40px; }
 .add-results .pl-actions input.inp { flex: 1 1 auto; width: auto; }
 
 /* --- Playlists ---------------------------------------------------------- */

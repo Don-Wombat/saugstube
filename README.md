@@ -56,7 +56,7 @@ line to change. Step by step, plus Unraid, TrueNAS and Portainer: [docs/installa
 - **Quality strand** for every track: Opus · AAC 160 · MP3 320 · FLAC (FLAC is stored as Opus 256).
 - **Spotify and Deezer** playlists and albums as a source: every track is found on YouTube Music and later upgraded from
   Usenet like any other.
-- **Add songs** by search or link (YouTube, SoundCloud, anything yt-dlp knows) or from Usenet, or **import a track list**
+- **Add songs** by search or link (YouTube, SoundCloud with a 30 s preview in the results, anything yt-dlp knows) or from Usenet, or **import a track list**
   (one "Artist - Title" per line, or a CSV from Exportify, TuneMyMusic, Soundiiz).
 - **Lidarr**: hand whole albums to Lidarr; songs Lidarr already has are left out of the upgrade scan.
 - **Duplicates** by fingerprint, Navidrome **stars and ratings** carried over when a file is replaced, a **trash** with restore.

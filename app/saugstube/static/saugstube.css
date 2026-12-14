@@ -95,6 +95,7 @@ tr.editing td { background: var(--surface-2); }
 tr.editing:hover td { background: var(--surface-2); }
 .add-results { margin-top: 12px; }
 .add-results .note { white-space: normal; }
+.add-audio audio { display: block; height: 32px; width: 220px; max-width: 100%; color-scheme: dark; }   /* Hörprobe in der Suche, wie bei Upgrades */
 /* Upgrades */
 .up-list > li.card { display: flex; flex-wrap: wrap; gap: 10px 16px; padding: 14px 18px; margin-bottom: 10px; border-top: 1px solid var(--line); }
 .up-list > li.card:first-child { padding-top: 14px; }

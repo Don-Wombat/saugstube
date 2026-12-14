@@ -172,3 +172,43 @@ def test_lifecycle_cleanup(media):
     downloads.release_failed_upgrades()
     u = db.one("SELECT * FROM upgrades WHERE id=?", (uid,))
     assert u["status"] == "failed" and "Prüfung" in u["message"]
+
+
+def test_search_preview(logged_in, monkeypatch, tmp_path):
+    """Hörprobe in der Suche: YouTube über die Route von Entdecken, SoundCloud über /add/hoerprobe (nur SoundCloud-Adressen)."""
+    from saugstube import discover
+
+    async def search(q, n=10, prefix="ytsearch"):
+        if prefix == "scsearch":
+            return [{"id": "123", "url": "https://api.soundcloud.com/tracks/soundcloud%3Atracks%3A123",
+                     "webpage_url": "https://soundcloud.com/kuenstler/titel", "title": "SC", "duration": 50},
+                    {"id": "124", "url": "https://evil.example/soundcloud.com/x", "title": "Fremd", "duration": 200}]
+        return [{"id": "dQw4w9WgXcQ", "title": "YT", "duration": 212}, {"id": "kurz", "title": "Ohne", "duration": 1}]
+    monkeypatch.setattr(ytdlp, "search", search)
+    r = logged_in.post("/add/search", data={"q": "milky", "src": "youtube"}, headers={"HX-Request": "true"})
+    assert 'src="/entdecken/hoerprobe/dQw4w9WgXcQ"' in r.text and r.text.count("<audio") == 1
+    r = logged_in.post("/add/search", data={"q": "milky", "src": "soundcloud"}, headers={"HX-Request": "true"})
+    assert 'src="/add/hoerprobe?u=https%3A%2F%2Fsoundcloud.com%2Fkuenstler%2Ftitel&amp;d=50"' in r.text
+    assert r.text.count("<audio") == 1 and 'preload="none"' in r.text      # erst beim Abspielen laden
+    assert 'href="https://soundcloud.com/kuenstler/titel"' in r.text                     # Link auf die Seite, nicht auf die API
+    assert 'name="url" value="https://api.soundcloud.com/tracks/' in r.text             # Hinzufügen unverändert
+
+    calls = []
+
+    async def call(*args, timeout=None):
+        calls.append(args)
+        out = args[args.index("-o") + 1].replace("%(ext)s", "m4a")
+        Path(out).write_bytes(b"audio")
+        return 0, "", ""
+    monkeypatch.setattr(ytdlp, "call", call)
+    monkeypatch.setattr(discover, "_preview_dir", lambda: tmp_path)
+    for bad in ("https://evil.example/x", "http://soundcloud.com/a/b", "https://soundcloud.com.evil.example/a/b",
+                "https://soundcloud.com/", "file:///etc/passwd"):
+        assert logged_in.get("/add/hoerprobe", params={"u": bad}).status_code == 404, bad
+    assert not calls
+    u = "https://soundcloud.com/kuenstler/titel"
+    r = logged_in.get("/add/hoerprobe", params={"u": u, "d": "50"})
+    assert r.status_code == 200 and r.content == b"audio" and r.headers["content-type"] == "audio/mp4"
+    assert calls[0][-1] == u and "*20-50" in calls[0]                       # kurzer Titel: ab 40 % statt ab 40 s
+    assert logged_in.get("/add/hoerprobe", params={"u": u}).status_code == 200 and len(calls) == 1   # aus dem Zwischenspeicher
+    assert discover.preview_start(None) == 40 and discover.preview_start(300) == 40 and discover.preview_start(10) == 4

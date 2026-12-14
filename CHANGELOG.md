@@ -5,6 +5,10 @@ change between minor versions, and the release notes say how.
 
 ## [Unreleased]
 
+### Added
+- **Preview in the search** (Add › YouTube / SoundCloud): every result has a 30 s player, loaded only when you press play;
+  one preview plays at a time. SoundCloud results link to the track page instead of the API address.
+
 ### Fixed
 - "stream (AltMount)": the line under a new movie or show names the tag from `STREAM_TAG` instead of always "stream".
   `STREAM_TAG=` (empty) now hides the box instead of trying to create a tag without a name. The services guide explains

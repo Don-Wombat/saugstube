@@ -657,28 +657,48 @@ MEDIA = {".m4a": "audio/mp4", ".webm": "audio/webm", ".opus": "audio/ogg", ".mp3
 async def discover_preview(vid: str):
     if not ytmusic.VIDEO_ID.match(vid):
         return PlainTextResponse(tr("unbekannt"), status_code=404)
+    return await serve_preview(vid, f"https://www.youtube.com/watch?v={vid}")
+
+
+def preview_start(duration: float | None) -> int:
+    """Start of the 30 s sample: 40 s in, or 40 % into a track shorter than 80 s (a short one would give nothing)."""
+    return 40 if not duration or duration >= 80 else int(duration * 0.4)
+
+
+async def serve_preview(key: str, url: str, start: int = 40):
+    """30 s from `url` (yt-dlp, cut while downloading), cached as `key`.* for PREVIEW_DAYS. Also used by Add › search."""
     d = _preview_dir()
 
     def existing():
-        return next((p for p in d.glob(f"{vid}.*") if p.suffix in MEDIA), None)
+        return next((p for p in d.glob(f"{key}.*") if p.suffix in MEDIA), None)
     p = existing()
     if not p:
-        lock = _preview_locks.setdefault(vid, asyncio.Lock())
+        lock = _preview_locks.setdefault(key, asyncio.Lock())
         try:
             async with lock:
-                p = await _fetch_preview(vid, d, existing)
+                p = await _fetch_preview(key, url, d, existing, start)
         finally:
-            if not lock.locked() and _preview_locks.get(vid) is lock:
-                _preview_locks.pop(vid, None)
+            if not lock.locked() and _preview_locks.get(key) is lock:
+                _preview_locks.pop(key, None)
         if not p:
             return PlainTextResponse(tr("keine Hörprobe"), status_code=404)
     return FileResponse(p, media_type=MEDIA[p.suffix], headers={"Cache-Control": "private, max-age=86400"})
 
 
-async def _fetch_preview(vid: str, d: Path, existing) -> Path | None:
+async def _fetch_preview(key: str, url: str, d: Path, existing, start: int = 40) -> Path | None:
     p = existing()                     # ein zweiter Aufruf fuer dasselbe Video hat gewartet: die Datei liegt jetzt da
     if p:
         return p
+    try:
+        _rc, _out, err = await ytdlp.call("--no-playlist", "--no-progress", "-f", "bestaudio[ext=m4a]/bestaudio",
+                                          "--download-sections", f"*{start}-{start + 30}", "-o", f"{d}/{key}.%(ext)s",
+                                          "--", url, timeout=90)
+    except (asyncio.TimeoutError, OSError) as e:   # haengt oder yt-dlp fehlt (noch nicht installiert)
+        err = f"{type(e).__name__}"
+    p = existing()
+    if not p:
+        log.warning("Hörprobe %s: %s", key, ytdlp.reason(err))
+    return p
     try:
         _rc, _out, err = await ytdlp.call("--no-playlist", "--no-progress", "-f", "bestaudio[ext=m4a]/bestaudio",
                                           "--download-sections", "*40-70", "-o", f"{d}/{vid}.%(ext)s",

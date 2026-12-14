@@ -80,7 +80,7 @@ async def demo_guard(request: Request, call_next):
     """Demo mode: look at everything, change nothing (HTTP 409; saugstube.js shows a hint)."""
     if settings.demo and request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path not in demo.ALLOWED_POST:
         return PlainTextResponse(tr("Demo: Änderungen sind abgeschaltet."), status_code=409, headers={"X-Saug-Demo": "1"})
-    if settings.demo and request.url.path.startswith("/entdecken/hoerprobe/"):
+    if settings.demo and (request.url.path.startswith("/entdecken/hoerprobe/") or request.url.path == "/add/hoerprobe"):
         return PlainTextResponse(tr("Demo: Änderungen sind abgeschaltet."), status_code=404, headers={"X-Saug-Demo": "1"})
     return await call_next(request)
 
