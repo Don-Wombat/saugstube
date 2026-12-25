@@ -158,8 +158,16 @@ def conn() -> sqlite3.Connection:
             c.executescript(SCHEMA)
             ver = c.execute("PRAGMA user_version").fetchone()[0]
             for i, ddl in enumerate(MIGRATIONS[ver:], start=ver + 1):
-                c.execute(ddl)
-                c.execute(f"PRAGMA user_version={i}")
+                # Schritt und Versionsnummer zusammen: endet der Prozess dazwischen, stuende die Spalte schon da und jeder
+                # weitere Start scheiterte an "duplicate column name"
+                c.execute("BEGIN")
+                try:
+                    c.execute(ddl)
+                    c.execute(f"PRAGMA user_version={i}")
+                    c.execute("COMMIT")
+                except BaseException:
+                    c.execute("ROLLBACK")
+                    raise
             _conn = c
         return _conn
 
@@ -195,6 +203,10 @@ def changed(sql: str, args=()) -> int:
 def kv_get(key: str, default=None):
     row = one("SELECT value FROM kv WHERE key=?", (key,))
     return json.loads(row["value"]) if row else default
+
+
+def kv_del(key: str) -> None:
+    ex("DELETE FROM kv WHERE key=?", (key,))
 
 
 def kv_set(key: str, value) -> None:

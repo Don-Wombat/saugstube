@@ -63,7 +63,8 @@ def _ctx(**kw) -> dict:
         r["undo"] = upgrades.can_undo(r)   # 14 Tage lang: alte Datei aus dem Papierkorb zurueckholen
     return {"ready": ready, "loading": loading, "recent": recent,
             "n_done": sum(1 for r in ready if r.get("done")),
-            "n_clean": sum(1 for r in ready if r["clean"] and not r.get("done")), "fp_ok": analysis.FP_OK, "scan": next((j for j in scheduler.state() if j["name"] == "upgrade-scan"), None),
+            "n_clean": len(upgrades.clean_ids()),   # dieselbe Menge wie „Alle … ersetzen“ (die Liste zeigt hoechstens 200)
+            "fp_ok": analysis.FP_OK, "scan": next((j for j in scheduler.state() if j["name"] == "upgrade-scan"), None),
             "candidates": db.one(f"SELECT COUNT(*) AS n FROM ({upgrades.candidates_sql()})")["n"],
             "never_checked": db.one(f"SELECT COUNT(*) AS n FROM ({upgrades.candidates_sql()}) WHERE upgrade_checked IS NULL")["n"],
             "batch": upgrades.settings.upgrade_batch, "misses": upgrades.misses(), **kw}
@@ -76,8 +77,8 @@ async def upgrades_page(request: Request):
     return render(request, "upgrades.html", **_ctx())
 
 
-async def _answer(request: Request, flash, just=None):
-    return render(request, "_upgrades_body.html", **_ctx(flash=flash, just=just))
+async def _answer(request: Request, flash, just=None, **extra):
+    return render(request, "_upgrades_body.html", **_ctx(flash=flash, just=just), **extra)
 
 
 @router.post("/upgrades/{uid:int}/replace", response_class=HTMLResponse)
@@ -110,8 +111,11 @@ async def up_undo(request: Request, uid: int):
 
 @router.post("/upgrades/replace-clean", response_class=HTMLResponse)
 async def up_replace_clean(request: Request):
-    n = upgrades.start_replace(upgrades.clean_ids())
-    return await _answer(request, (tr("{0} Vorschläge ohne Abweichung werden ersetzt …", n), "ok") if n else (tr("Keine Vorschläge ohne Abweichung."), "info"))
+    ids = upgrades.clean_ids()
+    n = upgrades.start_replace(ids)
+    # clean_started: der Knopf bleibt unsichtbar an seinem Platz, darueber der Zustand (sonst rueckten die Nachbarknoepfe nach)
+    return await _answer(request, (tr("{0} Vorschläge ohne Abweichung werden ersetzt …", n), "ok") if n else (tr("Keine Vorschläge ohne Abweichung."), "info"),
+                         clean_started=n or len(ids))
 
 
 def _ids(form) -> list[int]:
@@ -173,7 +177,7 @@ async def up_manual(request: Request):
         t = db.one("SELECT * FROM tracks WHERE id=? AND status='ok'", (tid,))
         if not t:
             raise downloads.DownloadError(tr("Titel nicht gefunden."))
-        if db.one("SELECT 1 FROM upgrades WHERE track_id=? AND status IN ('downloading','ready','replacing')", (tid,)):
+        if db.one("SELECT 1 FROM upgrades WHERE track_id=? AND status IN ('downloading','ready','replacing','checking')", (tid,)):
             raise downloads.DownloadError(tr("Für diesen Titel läuft schon ein Vorschlag."))
         r = downloads.lookup(str(form.get("token") or ""))
         did = await downloads.start(str(form.get("token")), "upgrade", t["playlist_id"], tid, t["artist"] or "", t["title"] or "", t["duration"])

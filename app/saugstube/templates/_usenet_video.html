@@ -6,8 +6,8 @@
 <div class="card" id="uv-card" hx-get="/_usenet/video" hx-trigger="{{ 'load, ' if vq_lazy }}saug:refresh, video-changed from:body" hx-swap="outerHTML" data-morph data-topic="video">
   <div class="card-head"><h2>{{ _("Filme & Serien") }}</h2>{{ info(_('Laufende Downloads von Radarr und Sonarr (über SABnzbd oder AltMount), auch die aus Entdecken. Verwalten unter Filme & Serien.')) }}</div>
   {% if vq_error %}{{ feedback((vq_error, 'warn')) }}{% endif %}
-  <div class="newhint" data-hint-for="uv-list" hidden></div>
-  {% if vq %}
+  <div class="newhint" id="hint-uv-list" data-hint-for="uv-list" hidden></div>
+  {# Liste immer da (auch leer): sonst entfernte der Morph sie samt der fertigen Zeile, statt diese ausgegraut stehen zu lassen #}
   <ul class="list" id="uv-list" data-hold="{{ _('Download|Downloads') }}">{% for d in vq %}
     <li id="uv-{{ d.kind }}-{{ d.id }}" data-anchor><div class="grow">
       <div class="title"><span class="muted">{{ d.label }} ·</span> {{ d.title }}</div>
@@ -18,5 +18,5 @@
     </div>
     <div class="actions"><a class="btn small quiet" href="/video?tab={{ 'filme' if d.kind == 'movie' else 'serien' }}" title="{{ _('In Filme & Serien öffnen') }}">{{ icon('film', 14) }}{{ _("Öffnen") }}</a></div></li>
   {% endfor %}</ul>
-  {% else %}{{ empty(_('Radarr und Sonarr antworten langsam, lädt …') if vq_lazy else _('Radarr und Sonarr laden gerade nichts.'), 'wait' if vq_lazy else 'ok', True) }}{% endif %}
+  {% if not vq %}{{ empty(_('Radarr und Sonarr antworten langsam, lädt …') if vq_lazy else _('Radarr und Sonarr laden gerade nichts.'), 'wait' if vq_lazy else 'ok', True) }}{% endif %}
 </div>

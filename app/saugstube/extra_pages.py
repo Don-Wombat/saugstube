@@ -1,4 +1,5 @@
 """Seite Statistik (mit Duplikaten und Papierkorb) und die Token-Schnittstelle /api fuer den homelab-watchdog."""
+import logging
 import secrets
 
 from fastapi import APIRouter, Request
@@ -8,6 +9,8 @@ from . import db, extras, library, scheduler
 from .config import settings
 from .web import render
 from .i18n import tr
+
+log = logging.getLogger("saugstube.extra_pages")
 
 router = APIRouter()
 
@@ -44,11 +47,20 @@ async def duplicate_delete(request: Request, track_id: int):
 @router.post("/trash/{tid}/restore", response_class=HTMLResponse)
 async def trash_restore(request: Request, tid: int):
     # Rueckmeldung in der Zeile selbst (eine Meldung oben in der Karte schob die Tabelle unter dem Zeiger nach unten)
+    # (Langtext fuer den Tooltip, Art, Kurztext ueber dem Knopf): der Kurztext muss in die Breite des Knopfs passen
+    # Erkannt am Anfang der (uebersetzten) Meldung bis zum ersten Platzhalter
+    short = [(tr("Datei fehlt im Papierkorb (von Hand gelöscht?)"), tr("fehlt im Papierkorb")),
+             (tr("Am alten Platz liegt schon eine Datei: {0}", ""), tr("Ziel schon belegt")),
+             (tr("Sync oder Ersetzen läuft gerade. Bitte danach erneut versuchen."), tr("Sync läuft gerade")),
+             (tr("Eintrag nicht im Papierkorb"), tr("nicht mehr da"))]
     try:
         await extras.restore(tid)
-        note = ("wiederhergestellt", "ok")
-    except (ValueError, OSError) as e:
-        note = (str(e), "warn")
+        note = (tr("wiederhergestellt"), "ok", tr("wiederhergestellt"))
+    except ValueError as e:
+        note = (str(e), "warn", next((v for k, v in short if k and str(e).startswith(k)), tr("nicht möglich")))
+    except OSError as e:   # kein Pfad in der Zeile; Einzelheiten im Log
+        log.warning("Papierkorb %s: Wiederherstellen fehlgeschlagen: %s", tid, e)
+        note = (tr("Datei nicht lesbar oder Ziel nicht beschreibbar (siehe Log)"), "warn", tr("nicht möglich"))
     return render(request, "_trash.html", trash=extras.trash_rows(), trash_days=settings.trash_days, just=tid, row_flash=note)
 
 
@@ -68,7 +80,8 @@ async def trash_purge(request: Request):
 def api_allowed(request: Request) -> bool:
     tok = settings.api_token
     got = request.headers.get("authorization", "")
-    return bool(tok) and secrets.compare_digest(got, f"Bearer {tok}")
+    # als Bytes vergleichen: compare_digest wirft bei str mit Nicht-ASCII-Zeichen TypeError (500 statt 401)
+    return bool(tok) and secrets.compare_digest(got.encode("utf-8", "surrogateescape"), f"Bearer {tok}".encode("utf-8", "surrogateescape"))
 
 
 def _deny():

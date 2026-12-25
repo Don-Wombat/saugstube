@@ -3,7 +3,7 @@
 {% block content %}
 {# Phase 1: Zustand, Playlists, Aufgaben, Ereignisse.
    Qualitäts-Strang und Kennzahlen kommen mit Phase 2. #}
-{% set bad = problems or missing_tools or conn_bad %}
+{% set bad = problems or missing_tools or conn_bad or conn_warn %}
 <h1 class="tight">{{ _("Übersicht") }}</h1>
 {# hx-disinherit: sonst erben alle Knoepfe darin hx-select="#overview" und ersetzen ihr Ziel durch nichts.
    Endet eine Aufgabe oder ändert sich die Warteschlange (Ereignisse "overview", "video"), holt sich die Übersicht neu;
@@ -17,6 +17,8 @@
         {%- if problems %}{{ _("1 Aufgabe fehlgeschlagen") if problems|length == 1 else _("{0} Aufgaben fehlgeschlagen", problems|length) }}
         {%- elif missing_tools %}{{ _("Werkzeug fehlt: {0}", missing_tools|join(', ')) }}
         {%- elif conn_bad %}{{ _("Keine Verbindung: {0}", conn_bad|join(', ')) }}
+        {%- elif conn_warn|length == 1 %}{{ conn_warn[0].name }}: {{ conn_warn[0].text }}
+        {%- elif conn_warn %}{{ _("Falsch eingerichtet: {0}", conn_warn|map(attribute='name')|join(', ')) }}
         {%- elif not ytdlp %}{{ _("yt-dlp wird eingerichtet") }}
         {%- else %}{{ _("Bereit") }}{% endif %}</h2>
     </div>

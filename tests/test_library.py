@@ -2,7 +2,7 @@ import mutagen
 import pytest
 
 from helpers import make_flac
-from saugstube import db, library
+from saugstube import db, library, quality
 from saugstube.config import settings
 
 
@@ -75,3 +75,26 @@ def test_fix_swapped(music):
     t["artist"], t["title"] = ["Song"], ["Kanal"]
     t.save()
     assert library.fix_swapped(f, "Kanal - Topic") is True
+
+
+def test_lossless_containers_count_as_flac(music):
+    """WAV/AIFF/WavPack/APE: verlustfrei (sonst verwirft der Upgrade-Abgleich sie als "nicht besser als jetzt")."""
+    import wave
+    f = music / "x.wav"
+    with wave.open(str(f), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(44100)
+        w.writeframes(b"\0" * 44100 * 4)
+    fmt, br = library.info(f)
+    assert fmt == "wav" and quality.level(fmt, br) == 4
+    for fmt in ("aiff", "wavpack", "ape"):
+        assert quality.level(fmt, 900) == 4
+
+
+def test_find_audio_skips_only_real_samples(tmp_path):
+    from saugstube import albums
+    for name in ("01 - Sample in a Jar.flac", "02 - Free Sample.flac", "grp-artist-album-sample.flac", "Sample/01.flac"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(b"x")
+    assert [p.name for p in albums.find_audio(tmp_path)] == ["01 - Sample in a Jar.flac", "02 - Free Sample.flac"]

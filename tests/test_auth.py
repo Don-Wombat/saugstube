@@ -34,3 +34,27 @@ def test_throttle():
     assert t.retry_after("1.2.3.4", now=131) == 0
     t.record_success("1.2.3.4")
     assert t.failures("1.2.3.4") == 0
+
+
+async def test_parallel_login_attempts_are_throttled(monkeypatch):
+    """Review 2026-12-24: gleichzeitig abgeschickte Versuche sahen alle noch keine Sperre (gezaehlt wurde erst nach scrypt)."""
+    import asyncio
+    import time
+
+    import httpx
+    from saugstube import auth, main
+    main._throttle._fails.clear()
+    main._global_throttle._fails.clear()
+    tried = []
+
+    def slow(pw, h):
+        tried.append(pw)
+        time.sleep(0.05)
+        return False
+    monkeypatch.setattr(auth, "verify_password", slow)
+    monkeypatch.setattr(main, "_login_lock", asyncio.Lock())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="https://testserver") as c:
+        rs = await asyncio.gather(*(c.post("/login", data={"password": f"p{i}", "next": "/"}) for i in range(12)))
+    assert len(tried) == main._throttle.FREE and sum(r.status_code == 429 for r in rs) == 12 - main._throttle.FREE
+    main._throttle._fails.clear()
+    main._global_throttle._fails.clear()

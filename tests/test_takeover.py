@@ -132,6 +132,23 @@ async def test_scan_uses_existing_album_without_search(env, quiet_checks, monkey
     monkeypatch.setattr(upgrades, "_check", lambda *a, **k: checked.append(1) or {"status": "nomatch"})
     assert upgrades._take_from(dict(db.one("SELECT * FROM tracks WHERE id=?", (tid2,))), srcs) is None and not checked
     assert not db.one("SELECT 1 FROM upgrades WHERE track_id=? AND status='checking'", (tid2,))
+    # Pruefung wirft: keine Zeile bleibt auf 'checking', der Treffer gilt nicht als geprueft
+    tid3 = _yt("Wirft Fehler", "ms3", seconds=140)
+    tagged_flac(album / "03 - Wirft Fehler.flac", "Wirft Fehler", 3, artist=ARTIST, album="Bibliothek", seconds=140)
+    srcs = upgrades.local_sources()
+
+    def boom(*a, **k):
+        raise OSError("kaputt")
+    monkeypatch.setattr(upgrades, "_check", boom)
+    assert upgrades._take_from(dict(db.one("SELECT * FROM tracks WHERE id=?", (tid3,))), srcs) is None
+    assert not db.one("SELECT 1 FROM upgrades WHERE track_id=?", (tid3,))
+    assert not db.one("SELECT 1 FROM takeover_seen WHERE track_id=?", (tid3,))
+    # Inzwischen offener Vorschlag (paralleler Scan): kein zweiter
+    db.ex("INSERT INTO upgrades(track_id,release,fmt,level,status,created) VALUES(?,'x','FLAC',4,'downloading',?)", (tid3, db.now_iso()))
+    checked.clear()
+    monkeypatch.setattr(upgrades, "_check", lambda *a, **k: checked.append(1) or {"status": "ready", "fp_score": 1.0})
+    assert upgrades._take_from(dict(db.one("SELECT * FROM tracks WHERE id=?", (tid3,))), srcs) is None
+    assert db.one("SELECT COUNT(*) AS n FROM upgrades WHERE track_id=?", (tid3,))["n"] == 1 and not checked
 
 
 async def test_imported_add_album_takes_along(env, quiet_checks, monkeypatch):  # noqa: F811

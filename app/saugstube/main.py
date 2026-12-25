@@ -194,6 +194,9 @@ async def login_form(request: Request):
     return _login_page(request, nxt)
 
 
+_login_lock = asyncio.Lock()
+
+
 @app.post("/login")
 async def login_submit(request: Request):
     form = await request.form()
@@ -202,13 +205,17 @@ async def login_submit(request: Request):
     username = str(form.get("username", ""))[:64]
     if not settings.auth_configured:
         return _login_page(request, nxt, "", 503, username)
-    wait = _login_wait(ip)
-    if wait:
-        return _login_page(request, nxt, tr("Zu viele Versuche. Bitte in {0} s erneut versuchen.", wait), 429, username)
-    ok = await asyncio.to_thread(auth.verify_login, username, str(form.get("password", "")), settings.username, settings.password_hash)
+    # Pruefen, Passwort rechnen und Fehlschlag zaehlen in einem Zug: sonst sahen parallel abgeschickte Versuche alle noch
+    # keine Sperre (gezaehlt wurde erst nach dem langsamen scrypt), und die Grenze galt nicht
+    async with _login_lock:
+        wait = _login_wait(ip)
+        if wait:
+            return _login_page(request, nxt, tr("Zu viele Versuche. Bitte in {0} s erneut versuchen.", wait), 429, username)
+        ok = await asyncio.to_thread(auth.verify_login, username, str(form.get("password", "")), settings.username, settings.password_hash)
+        if not ok:
+            _throttle.record_failure(ip)
+            _global_throttle.record_failure("*")
     if not ok:
-        _throttle.record_failure(ip)
-        _global_throttle.record_failure("*")
         db.event("login_failed", tr("Fehlgeschlagene Anmeldung von {0}", ip, lang=i18n.default_lang()), "warn")
         await asyncio.sleep(0.5)
         return _login_page(request, nxt, tr("Benutzername oder Passwort falsch."), 401, username)
@@ -274,6 +281,9 @@ def _connections() -> list[dict]:
             out.append({**c, "kind": "wait", "text": tr("wird geprüft"), "tip": ""})
         else:
             # bei einem Problem gleich den Grund zeigen (z. B. "Kategorie saugstube fehlt"), nicht nur "Fehler"
+            if r["ok"] and r.get("warn"):   # erreichbar, aber falsch eingerichtet (AltMount-Zuordnung)
+                out.append({**c, "kind": "warn", "text": r["warn"], "tip": f"{r['detail']} · {r['warn']}"})
+                continue
             out.append({**c, "kind": "ok" if r["ok"] else "down", "text": tr("erreichbar") if r["ok"] else r["detail"], "tip": r["detail"]})
     return out
 
@@ -286,6 +296,7 @@ async def _overview_ctx() -> dict:
     conns = _connections()
     return {"jobs": jobs, "problems": problems, "image_tools": _image_tools, "missing_tools": missing_tools,
             "ytdlp": db.kv_get("ytdlp_version"), "connections": conns, "conn_bad": [c["name"] for c in conns if c["kind"] == "down"],
+            "conn_warn": [c for c in conns if c["kind"] == "warn"],
             "playlists": catalog.playlists(), "dist": catalog.distribution(), "nums": catalog.numbers(),
             "storage": catalog.storage_bytes(), "events": db.recent_events(12),
             "movies": movies, "series": series}

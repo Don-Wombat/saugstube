@@ -5,6 +5,7 @@ FLAC wird als Opus 256 gespeichert (Entscheidung 2): Opus ab 200 kbit/s gilt des
 """
 from .i18n import tr
 
+LOSSLESS_FMTS = ("flac", "alac", "wav", "aiff", "wavpack", "ape")   # library.info: WAVE/AIFF/WavPack/MonkeysAudio
 LEVELS = [(1, "Opus", "opus"), (2, "AAC 160", "aac"), (3, "MP3 320", "mp3"), (4, "FLAC", "flac")]
 NAMES = {n: label for n, label, _ in LEVELS}
 
@@ -13,7 +14,7 @@ def level(fmt: str | None, kbps: int | None) -> int:
     fmt, kbps = (fmt or "").lower(), kbps or 0
     if not fmt:
         return 0
-    if fmt in ("flac", "alac", "wav") or (fmt == "opus" and kbps >= 200):
+    if fmt in LOSSLESS_FMTS or (fmt == "opus" and kbps >= 200):
         return 4
     if fmt == "mp3" and kbps >= 300:
         return 3
@@ -34,7 +35,7 @@ def label(fmt: str | None, kbps: int | None) -> str:
 # SQL-Ausdruck derselben Regeln (fuer Filter und Verteilung direkt in der DB)
 SQL_LEVEL = """CASE
   WHEN format IS NULL OR format='' THEN 0
-  WHEN format IN ('flac','alac','wav') OR (format='opus' AND COALESCE(bitrate,0)>=200) THEN 4
+  WHEN format IN ('flac','alac','wav','aiff','wavpack','ape') OR (format='opus' AND COALESCE(bitrate,0)>=200) THEN 4
   WHEN format='mp3' AND COALESCE(bitrate,0)>=300 THEN 3
   WHEN format IN ('aac','mp3') OR (format='vorbis' AND COALESCE(bitrate,0)>=150) THEN 2
   ELSE 1 END"""

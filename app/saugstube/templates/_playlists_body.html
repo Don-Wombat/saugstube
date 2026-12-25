@@ -16,6 +16,10 @@
           <div class="detail muted">{{ _("{0} Titel", p.n_ok or 0) }}{% if p.n_missing %} {{ _("· {0} ohne Quelle", p.n_missing) }}{% endif %} ·
             {%- if p.last_error %} {{ state('error', 'error', p.last_error) }}{% elif p.last_sync %} {{ _("abgeglichen {0}", p.last_sync|ago) }}{% else %} {{ _("noch nicht abgeglichen") }}{% endif %}</div>
           {% if p.capped %}<div class="detail warn small">{{ icon('warn', 13) }} {{ _("Spotify zeigt ohne Anmeldung nur die ersten 100 Titel. Längere Listen als CSV exportieren (z. B. mit Exportify) und unter Hinzufügen importieren.") }}</div>{% endif %}
+          {% set h = shrink.get(p.id) %}{% if h %}<div class="detail shrink-hold">{{ state('warn', 'warn', _('Quelle liefert nur {0} statt {1} Einträge, Aufräumen ausgesetzt', h.n, h.before)) }}
+            <button class="btn small" hx-post="/playlists/{{ p.id }}/shrink-accept" hx-target="#pl-body" hx-swap="outerHTML"
+                    hx-confirm="{{ _('Für „{0}“ die kürzere Liste ({1} statt {2}) übernehmen? Der Sync räumt dann bis zu {3} Titel ab, ihre Dateien liegen 14 Tage im Papierkorb. Nur übernehmen, wenn die Titel wirklich aus der Playlist entfernt wurden.', p.name, h.n, h.before, h.before - h.n) }}"
+                    title="{{ _('Nur, wenn die Playlist wirklich so stark geschrumpft ist (nicht bei Konto- oder Abrufproblemen)') }}">{{ icon('ok', 14) }}{{ _('Kürzere Liste übernehmen') }}</button></div>{% endif %}
         </div>
         <div class="pl-actions">
           <form hx-post="/playlists/{{ p.id }}/rename" hx-target="#pl-body" hx-swap="outerHTML">

@@ -100,15 +100,24 @@ def reason(stderr: str) -> str:
     return (errs[-1] if errs else stderr.strip().splitlines()[-1] if stderr.strip() else tr("unbekannter Fehler"))[:200]
 
 
+class Entries(list):
+    """Liste der Eintraege; partial nennt den Grund, wenn yt-dlp mit Fehler endete (z. B. Folgeseite nicht geladen):
+    dann fehlen womoeglich Eintraege, und der Aufrufer darf nichts als entfernt werten."""
+    partial: str = ""
+
+
 async def list_top(url: str) -> tuple[list[Entry], int]:
     """Oberste Ebene einer Playlist. Gibt (Eintraege, Zahl verworfener Unter-Playlists). Wirft YtdlpError, wenn nichts kam:
-    dann darf der Aufrufer nichts aufraeumen."""
-    rc, out, err = await call("--flat-playlist", "--ignore-errors", "-J", url, timeout=900)
+    dann darf der Aufrufer nichts aufraeumen. Kam etwas, aber yt-dlp meldete einen Fehler, ist entries.partial gesetzt."""
+    try:
+        rc, out, err = await call("--flat-playlist", "--ignore-errors", "-J", url, timeout=900)
+    except (asyncio.TimeoutError, OSError) as e:   # haengt/startet nicht: wie "nicht abrufbar", nicht der ganze Sync bricht ab
+        raise YtdlpError(tr("Liste nicht abrufbar: {0}", _stuck(e))) from e
     try:
         data = json.loads(out) if out.strip() else {}
     except json.JSONDecodeError:
         data = {}
-    entries, nested, src = [], 0, source_of(url)
+    entries, nested, src = Entries(), 0, source_of(url)
     for e in data.get("entries") or []:
         if not e or _none(e.get("id")):
             continue
@@ -123,6 +132,8 @@ async def list_top(url: str) -> tuple[list[Entry], int]:
                              None if _none(e.get("duration")) else float(e["duration"]), src))
     if not entries:
         raise YtdlpError(tr("Liste leer oder nicht abrufbar: {0}", reason(err) if err.strip() else tr("keine Einträge")))
+    if rc != 0:   # --ignore-errors: Teilantwort; ohne Kennzeichen kaemen die fehlenden Titel in den Papierkorb
+        entries.partial = reason(err) if err.strip() else tr("yt-dlp endete mit {0}", rc)
     return entries, nested
 
 
@@ -135,8 +146,9 @@ class Download:
 
 
 def _literal(text: str) -> str:
-    """Fester Text als yt-dlp-Vorlage: ein leeres Feld mit Standardwert (ein nackter Name waere ein Feldname)."""
-    return "%(_saug_none|" + re.sub(r"[()%|]", "", text) + ")s"
+    """Fester Text als yt-dlp-Vorlage: ein leeres Feld mit Standardwert (ein nackter Name waere ein Feldname).
+    `:` wird maskiert, sonst trennt yt-dlp `--parse-metadata FROM:TO` am Doppelpunkt im Namen."""
+    return "%(_saug_none|" + re.sub(r"[()%|\\]", "", text).replace(":", "\\:") + ")s"
 
 
 def _meta_args(album: str, album_artist: str = "Various Artists") -> list[str]:
@@ -151,16 +163,10 @@ def _meta_args(album: str, album_artist: str = "Various Artists") -> list[str]:
 
 async def download(url: str, dest_dir, album: str) -> Download:
     """Einen Titel als bestes Audio ohne Umkodieren laden (YouTube -> opus, SoundCloud -> meist m4a)."""
-    rc, out, err = await call(
-        "--no-playlist", "--no-overwrites", "--no-progress",
-        "--format", "bestaudio/best", "--extract-audio",
-        *_meta_args(album),
-        "--embed-metadata", "--embed-thumbnail", "--convert-thumbnails", "jpg",
-        "--sleep-requests", "1",
-        "--windows-filenames", "--trim-filenames", "180",
-        "-o", f"{dest_dir}/%(meta_artist,uploader|Unbekannt)s - %(meta_title,title)s [%(id)s].%(ext)s",
-        "--print", "after_move:%(.{id,filepath})j",
-        "--", url, timeout=1800)
+    try:
+        rc, out, err = await _download(url, dest_dir, album)
+    except (asyncio.TimeoutError, OSError) as e:   # ein haengender Titel darf den Sync nicht abbrechen
+        return Download(False, error=_stuck(e))
     for line in reversed(out.splitlines()):
         try:
             d = json.loads(line)
@@ -171,12 +177,31 @@ async def download(url: str, dest_dir, album: str) -> Download:
     return Download(False, error=reason(err or out))
 
 
+async def _download(url: str, dest_dir, album: str) -> tuple[int, str, str]:
+    # % im Pfad (Playlist "100% Techno") waere in der Ausgabevorlage ein Formatzeichen
+    dest = str(dest_dir).replace("%", "%%")
+    return await call(
+        "--no-playlist", "--no-overwrites", "--no-progress",
+        "--format", "bestaudio/best", "--extract-audio",
+        *_meta_args(album),
+        "--embed-metadata", "--embed-thumbnail", "--convert-thumbnails", "jpg",
+        "--sleep-requests", "1",
+        "--windows-filenames", "--trim-filenames", "180",
+        "-o", f"{dest}/%(meta_artist,uploader|Unbekannt)s - %(meta_title,title)s [%(id)s].%(ext)s",
+        "--print", "after_move:%(.{id,filepath})j",
+        "--", url, timeout=1800)
+
+
+def _stuck(e: BaseException) -> str:
+    return tr("Zeitüberschreitung (yt-dlp hängt)") if isinstance(e, asyncio.TimeoutError) else tr("yt-dlp startet nicht: {0}", e)[:200]
+
+
 async def metadata(url: str) -> tuple[str, str, float | None]:
     """Kuenstler, Titel, Laenge eines Einzeltitels, auch bei DRM (--ignore-no-formats-error)."""
-    rc, out, err = await call("--ignore-no-formats-error", "--skip-download", "--no-playlist", "-J", "--", url, timeout=180)
     try:
+        rc, out, err = await call("--ignore-no-formats-error", "--skip-download", "--no-playlist", "-J", "--", url, timeout=180)
         d = json.loads(out)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, asyncio.TimeoutError, OSError):
         return "", "", None
     artist = d.get("artist") or d.get("uploader") or ""
     title = d.get("track") or d.get("title") or ""
@@ -185,10 +210,10 @@ async def metadata(url: str) -> tuple[str, str, float | None]:
 
 async def search(query: str, n: int = 10, prefix: str = "ytsearch") -> list[dict]:
     """YouTube (ytsearch) oder SoundCloud (scsearch), flach: id, url, title, duration, channel/uploader."""
-    rc, out, err = await call("--flat-playlist", "-J", f"{prefix}{n}:{query}", timeout=180)
     try:
+        rc, out, err = await call("--flat-playlist", "-J", f"{prefix}{n}:{query}", timeout=180)
         return [e for e in (json.loads(out).get("entries") or []) if e]
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, asyncio.TimeoutError, OSError):
         return []
 
 

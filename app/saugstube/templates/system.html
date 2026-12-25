@@ -10,7 +10,7 @@
     <ul class="list">
     {% for c in connections %}
       <li id="conn-{{ c.name|lower }}" data-anchor><div class="grow"><div class="title">{{ c.name }}</div>
-        <div class="detail muted">{% if c.kind == 'ok' %}{{ state('ok', 'ok', c.tip or _('erreichbar')) }}{% elif c.kind == 'down' %}{{ state('error', 'error', c.text) }}{% elif c.kind == 'wait' %}{{ state('wait', 'wait', _('wird geprüft')) }}{% else %}{{ state('unknown', 'unknown', c.tip) }}{% endif %}</div></div></li>
+        <div class="detail muted">{% if c.kind == 'ok' %}{{ state('ok', 'ok', c.tip or _('erreichbar')) }}{% elif c.kind == 'down' %}{{ state('error', 'error', c.text) }}{% elif c.kind == 'warn' %}{{ state('warn', 'warn', c.text) }}{% elif c.kind == 'wait' %}{{ state('wait', 'wait', _('wird geprüft')) }}{% else %}{{ state('unknown', 'unknown', c.tip) }}{% endif %}</div></div></li>
     {% endfor %}
     </ul>
     {% if checked %}<div class="detail muted">{{ _("geprüft {0}", checked|ago) }}</div>{% endif %}

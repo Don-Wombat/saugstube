@@ -58,8 +58,20 @@ def lookup(token: str) -> dict:
 async def start(token: str, kind: str = "add", playlist_id: int | None = None, track_id: int | None = None,
                 want_artist: str = "", want_title: str = "", want_duration: float | None = None) -> int:
     r = lookup(token)
-    if db.one("SELECT 1 FROM downloads WHERE title=? AND status IN ('queued','downloading','importing')", (r["title"],)):
+    # _starting: zweite Anfrage waehrend der Uebergabe an SABnzbd (Zeile gibt es erst danach) nicht doppelt laden
+    if r["title"] in _starting or db.one("SELECT 1 FROM downloads WHERE title=? AND status IN ('queued','downloading','importing')", (r["title"],)):
         raise DownloadError(tr("Dieses Release wird schon geladen."))
+    _starting.add(r["title"])
+    try:
+        return await _start(r, kind, playlist_id, track_id, want_artist, want_title, want_duration)
+    finally:
+        _starting.discard(r["title"])
+
+
+_starting: set[str] = set()
+
+
+async def _start(r: dict, kind, playlist_id, track_id, want_artist, want_title, want_duration) -> int:
     nzo = await services.sab_add_url(r["downloadUrl"], r["title"])
     fmt, _ = upmatch.release_format(r["title"], r.get("categories"))
     now = db.now_iso()
@@ -116,6 +128,12 @@ def register_album(rel: albums.Release, download_id: int | None) -> int:
     db.ex("""INSERT INTO albums(path,artist,album,year,files,fmt,download_id,added) VALUES(?,?,?,?,?,?,?,?)
              ON CONFLICT(path) DO UPDATE SET files=excluded.files""",
           (path, rel.artist, rel.album, rel.year, len(rel.tracks), rel.fmt, download_id, db.now_iso()))
+    for relpath in rel.replaced:   # Datei an Ort und Stelle durch ein besseres Release ersetzt: Titel, die darauf zeigen, nachziehen
+        p = library.absolute(relpath)
+        fmt, br = library.info(p)
+        length, size = library.facts(p)
+        db.ex("UPDATE tracks SET format=?, bitrate=?, size=?, duration=COALESCE(?,duration), fingerprint=NULL, updated=? WHERE file=?",
+              (fmt, br, size, length, db.now_iso(), relpath))
     return db.one("SELECT id FROM albums WHERE path=?", (path,))["id"]
 
 
@@ -187,7 +205,9 @@ async def poll(ctx: scheduler.Ctx) -> str:
     except Exception as e:  # noqa: BLE001 - SABnzbd kurz weg: beim naechsten Mal wieder
         return tr("SABnzbd nicht erreichbar: {0}", e)
     for d in rows:
-        if d["status"] == "importing":
+        # neu lesen: waehrend der Abfragen und laengerer Importe frueherer Zeilen kann die Zeile abgebrochen worden sein
+        cur = db.one("SELECT status FROM downloads WHERE id=?", (d["id"],))
+        if not cur or cur["status"] not in ("queued", "downloading"):
             continue
         q, h = queue.get(d["nzo_id"]), hist.get(d["nzo_id"])
         if q:
@@ -261,6 +281,13 @@ async def cancel(did: int) -> None:
     except Exception as e:  # noqa: BLE001
         log.warning("SABnzbd: Abbruch nicht bestätigt: %s", e)
     _set(did, status="cancelled", message=tr("abgebrochen"), finished=db.now_iso())
+    if d["status"] == "downloading":
+        # schon in der Nachbearbeitung (Verifying/Extracting): steht im Verlauf, nicht in der Warteschlange; Dateien
+        # und Eintrag blieben sonst liegen (cancelled-Zeilen schaut poll nie wieder an)
+        try:
+            await services.sab_delete(d["nzo_id"], history=True, del_files=True)
+        except Exception as e:  # noqa: BLE001
+            log.info("SABnzbd: kein Verlaufseintrag zum Abbruch: %s", e)
 
 
 scheduler.register(scheduler.Job("downloads", "Downloads verfolgen", poll, every=20, at_start=True, hidden=True))

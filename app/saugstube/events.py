@@ -131,11 +131,13 @@ def _ensure_watcher() -> None:
 async def events(request: Request):
     names = {n for n in (request.query_params.get("t") or "").split(",") if n in TOPICS}
     sub = Sub(names)
-    SUBS.add(sub)
-    _ensure_watcher()
 
     async def stream():
         start = time.monotonic()
+        # erst hier anmelden: trennt der Browser, bevor der Generator laeuft, laeuft auch sein finally nie (die Anmeldung
+        # bliebe stehen und der Waechter fragte ohne offene Seite weiter Datenbank und Dienste ab)
+        SUBS.add(sub)
+        _ensure_watcher()
         try:
             yield "retry: 3000\n: verbunden\n\n"
             while time.monotonic() - start < LIFETIME:

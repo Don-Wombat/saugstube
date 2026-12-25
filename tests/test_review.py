@@ -246,3 +246,75 @@ def test_album_cover_written_via_temp_file(tmp_path, monkeypatch):
     rel = albums.import_release(src)
     assert (rel.album_dir / "cover.jpg").read_bytes() == b"\xff\xd8jpg"
     assert not list(rel.album_dir.glob(".*.tmp"))
+
+
+async def test_arr_html_answer_is_arr_error(monkeypatch):
+    """200 mit HTML (Login-Seite eines Proxys) wird ArrError statt ValueError/500."""
+    from saugstube import arr
+    monkeypatch.setattr(arr.settings, "radarr_api_key", "k")
+    real = httpx.AsyncClient
+    monkeypatch.setattr(arr.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(lambda req: httpx.Response(200, text="<html>Login</html>")), **kw))
+    with pytest.raises(arr.ArrError, match="unerwartete Antwort"):
+        await arr.radarr.call("GET", "system/status")
+
+
+async def test_poll_does_not_revive_download_cancelled_meanwhile(env, monkeypatch):
+    """Review 2026-12-24: poll schrieb mit der alten Momentaufnahme 'downloading' ueber einen inzwischen abgebrochenen Download;
+    Abbruch in der Nachbearbeitung raeumt auch den Verlauf (mit Dateien) weg."""
+    db.ex("UPDATE downloads SET status='done' WHERE status IN ('queued','downloading','importing')")
+    a = db.ex("INSERT INTO downloads(nzo_id,kind,title,status,created,updated) VALUES('nzo_pa','add','A','downloading',?,?)", (db.now_iso(), db.now_iso()))
+    b = db.ex("INSERT INTO downloads(nzo_id,kind,title,status,created,updated) VALUES('nzo_pb','add','B','downloading',?,?)", (db.now_iso(), db.now_iso()))
+    deleted = []
+
+    async def sab_delete(nzo, history=True, del_files=False):
+        deleted.append((nzo, history, del_files))
+
+    async def queue():
+        return {"nzo_pb": {"percentage": "50", "status": "Downloading", "timeleft": "1:00"}}
+
+    async def hist():
+        return {"nzo_pa": {"status": "Completed", "storage": "/x"}}
+
+    async def complete(d, storage):   # langer Import der ersten Zeile; dabei bricht der Nutzer die zweite ab
+        await downloads.cancel(b)
+        downloads._set(d["id"], status="done")
+    monkeypatch.setattr(services, "sab_delete", sab_delete)
+    monkeypatch.setattr(services, "sab_queue", queue)
+    monkeypatch.setattr(services, "sab_history", hist)
+    monkeypatch.setattr(downloads, "_complete", complete)
+    await downloads.poll(scheduler.Ctx("downloads"))
+    assert db.one("SELECT status FROM downloads WHERE id=?", (b,))["status"] == "cancelled"
+    assert ("nzo_pb", True, True) in deleted
+
+
+async def test_replace_failing_trash_changes_nothing(env, monkeypatch):
+    """Review 2026-12-24: scheiterte der Papierkorb, zeigte der Titel schon auf die neue Datei, der Vorschlag stand ohne
+    old_file wieder auf 'ready' (zweites Ersetzen merkte sich die neue Datei als alte)."""
+    from saugstube import navidrome_marks
+    pid, tid = _track()
+    old = db.one("SELECT file FROM tracks WHERE id=?", (tid,))["file"]
+    new = settings.albums_dir / "Milky Chance" / "X (2014)" / "01 - Stolen Dance.flac"
+    make_flac(new, 313)
+    uid = db.ex("INSERT INTO upgrades(track_id,release,fmt,level,status,file,created) VALUES(?,'X FLAC','FLAC',4,'replacing',?,?)",
+                (tid, str(new), db.now_iso()))
+
+    async def marks(path):
+        return None
+    monkeypatch.setattr(navidrome_marks, "read", marks)
+
+    def boom(*a, **k):
+        raise OSError("Papierkorb voll")
+    monkeypatch.setattr(library, "to_trash", boom)
+    await upgrades._replace_bg(uid)
+    assert db.one("SELECT file FROM tracks WHERE id=?", (tid,))["file"] == old
+    u = db.one("SELECT * FROM upgrades WHERE id=?", (uid,))
+    assert u["status"] == "ready" and "Papierkorb voll" in u["message"] and not u["old_file"]
+
+
+def test_identify_title_equals_artist():
+    """Review 2026-12-24: "Black Sabbath – Black Sabbath" ergab keinen Suchtitel (Kuenstler aus dem Titel entfernt -> leer)."""
+    from saugstube import upmatch
+    assert [i.base for i in upmatch.identify("Black Sabbath", "Black Sabbath")] == ["Black Sabbath"]
+    assert upmatch.identify("Bad Company", "Bad Company (2015 Remaster)")[0].base == "Bad Company"
+    assert upmatch.base_title("Muse", "Muse - Uprising") == "Uprising"

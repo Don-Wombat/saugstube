@@ -60,10 +60,13 @@ class Arr:
             try:
                 body = r.json()
                 msg = body[0].get("errorMessage") if isinstance(body, list) and body else (body.get("message") if isinstance(body, dict) else "")
-            except ValueError:
+            except (ValueError, AttributeError):   # kein JSON bzw. Liste ohne Objekte
                 msg = r.text[:200]
             raise ArrError(f"{self.name}: {msg or f'HTTP {r.status_code}'}")
-        return r.json() if r.content else None
+        try:
+            return r.json() if r.content else None
+        except ValueError:   # 200 mit HTML (Login-/Fehlerseite eines Proxys): Routen fangen nur ArrError
+            raise ArrError(f"{self.name}: unerwartete Antwort (kein JSON)") from None
 
     async def status(self) -> str:
         return (await self.call("GET", "system/status")).get("version", "?")
@@ -82,7 +85,7 @@ class Arr:
 
     async def queue(self) -> list[dict]:
         extra = {"includeMovie": "true"} if self.kind == "movie" else {"includeSeries": "true", "includeEpisode": "true"}
-        body = await self.call("GET", "queue", params={"pageSize": 200, **extra})
+        body = await self.call("GET", "queue", params={"pageSize": 2000, **extra})   # Sonarr: ein Eintrag je Folge, 200 schnitt grosse Staffeln ab
         return (body or {}).get("records") or []
 
     async def tag_id(self, label: str) -> int:
@@ -91,6 +94,38 @@ class Arr:
             if (t.get("label") or "").lower() == label.lower():
                 return t["id"]
         return (await self.call("POST", "tag", json={"label": label}))["id"]
+
+    async def stream_problems(self, label: str) -> list[str]:
+        """Warnungen zur AltMount-Zuordnung (nur lesend). AltMount soll nur Eintraege mit dem Tag `label` laden: ein Download-Client
+        ohne Tag ist in Radarr/Sonarr fuer ALLES zustaendig, und mit Prioritaet 1 vor SABnzbd laedt AltMount dann jeden Titel
+        (auch ohne Haekchen gestreamt, fehlende Artikel ohne PAR2-Reparatur). Ein Indexer mit fest eingetragenem
+        Download-Client uebergeht die Tags ebenso. Erkannt wird AltMount an Name oder Host. STREAM_TAG leer: keine Pruefung."""
+        if not label:
+            return []
+        tags = {t["id"]: (t.get("label") or "").lower() for t in await self.call("GET", "tag") or []}
+        alt = {}
+        for c in await self.call("GET", "downloadclient") or []:
+            host = next((str(f.get("value") or "") for f in c.get("fields") or [] if f.get("name") == "host"), "")
+            if "altmount" in f"{c.get('name', '')} {host}".lower():
+                alt[c["id"]] = c
+        out = []
+        for c in alt.values():
+            if not c.get("enable", True):
+                continue
+            mine = [tags.get(t) or f"#{t}" for t in c.get("tags") or []]   # #<id>: Tag geloescht, Verweis haengt noch
+            other = [m for m in mine if m != label.lower()]
+            if not mine:
+                out.append(tr("Download-Client „{0}“ ohne Tag „{1}“: lädt alles über AltMount", c.get('name'), label))
+            elif len(other) == len(mine):
+                out.append(tr("Download-Client „{0}“ hat Tag {1} statt „{2}“", c.get('name'), ', '.join(mine), label))
+            elif other:   # Radarr/Sonarr nehmen den Client, sobald EIN Tag passt: auch Titel nur mit 4k liefen ueber AltMount
+                out.append(tr("Download-Client „{0}“ hat neben „{1}“ auch Tag {2}: lädt auch diese Titel über AltMount", c.get('name'), label, ', '.join(other)))
+        active = {k: c for k, c in alt.items() if c.get("enable", True)}   # abgeschalteter Client laedt nichts, auch nicht per Indexer
+        if active:
+            for i in await self.call("GET", "indexer") or []:
+                if i.get("downloadClientId") in active:
+                    out.append(tr("Indexer „{0}“ lädt fest über „{1}“", i.get('name'), active[i['downloadClientId']].get('name')))
+        return out
 
     async def add(self, item: dict, profile_id: int, root: str, search: bool = True, tags: list[int] | None = None) -> dict:
         """Eintrag aus der Suche (lookup) mit Profil und Ordner anlegen und gleich suchen lassen."""

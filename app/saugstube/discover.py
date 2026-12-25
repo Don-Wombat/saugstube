@@ -13,6 +13,7 @@ selbst nach; ein neuer Stand erscheint als Hinweis "Neue Vorschlaege anzeigen" (
 """
 import asyncio
 import logging
+import math
 import random
 import re
 import time
@@ -39,6 +40,7 @@ PREVIEW_DAYS = 2
 _status_cache: dict[str, tuple[float, dict]] = {}
 STATUS_TTL = 60
 _preview_locks: dict[str, asyncio.Lock] = {}   # je Video: eine haengende Hoerprobe (bis 90 s) haelt die anderen nicht auf
+_preview_users: dict[str, int] = {}
 
 
 def _hidden() -> set[str]:
@@ -654,15 +656,18 @@ MEDIA = {".m4a": "audio/mp4", ".webm": "audio/webm", ".opus": "audio/ogg", ".mp3
 
 
 @router.get("/entdecken/hoerprobe/{vid}")
-async def discover_preview(vid: str):
+async def discover_preview(vid: str, d: float | None = None):
     if not ytmusic.VIDEO_ID.match(vid):
         return PlainTextResponse(tr("unbekannt"), status_code=404)
-    return await serve_preview(vid, f"https://www.youtube.com/watch?v={vid}")
+    return await serve_preview(vid, f"https://www.youtube.com/watch?v={vid}", preview_start(d))   # d: Laenge (Hinzufuegen › Suche)
 
 
 def preview_start(duration: float | None) -> int:
-    """Start of the 30 s sample: 40 s in, or 40 % into a track shorter than 80 s (a short one would give nothing)."""
-    return 40 if not duration or duration >= 80 else int(duration * 0.4)
+    """Beginn der 30-s-Probe: 40 s, bei Titeln unter 80 s 40 % der Laenge (sonst kaeme nichts).
+    Die Laenge kommt als Query-Parameter: nan/inf/negativ gelten als unbekannt (int(nan) waere ein 500)."""
+    if not duration or not math.isfinite(duration) or duration <= 0 or duration >= 80:
+        return 40
+    return int(duration * 0.4)
 
 
 async def serve_preview(key: str, url: str, start: int = 40):
@@ -673,12 +678,17 @@ async def serve_preview(key: str, url: str, start: int = 40):
         return next((p for p in d.glob(f"{key}.*") if p.suffix in MEDIA), None)
     p = existing()
     if not p:
+        # Nutzer zaehlen: nach release() ist locked() schon False, bevor der naechste Wartende sie haelt; wer dann die Sperre
+        # entfernte, liess einen dritten Aufruf mit einer neuen Sperre parallel yt-dlp auf dieselbe Datei starten
         lock = _preview_locks.setdefault(key, asyncio.Lock())
+        _preview_users[key] = _preview_users.get(key, 0) + 1
         try:
             async with lock:
                 p = await _fetch_preview(key, url, d, existing, start)
         finally:
-            if not lock.locked() and _preview_locks.get(key) is lock:
+            _preview_users[key] -= 1
+            if not _preview_users[key]:
+                _preview_users.pop(key, None)
                 _preview_locks.pop(key, None)
         if not p:
             return PlainTextResponse(tr("keine Hörprobe"), status_code=404)
@@ -698,14 +708,4 @@ async def _fetch_preview(key: str, url: str, d: Path, existing, start: int = 40)
     p = existing()
     if not p:
         log.warning("Hörprobe %s: %s", key, ytdlp.reason(err))
-    return p
-    try:
-        _rc, _out, err = await ytdlp.call("--no-playlist", "--no-progress", "-f", "bestaudio[ext=m4a]/bestaudio",
-                                          "--download-sections", "*40-70", "-o", f"{d}/{vid}.%(ext)s",
-                                          "--", f"https://www.youtube.com/watch?v={vid}", timeout=90)
-    except (asyncio.TimeoutError, OSError) as e:   # haengt oder yt-dlp fehlt (noch nicht installiert)
-        err = f"{type(e).__name__}"
-    p = existing()
-    if not p:
-        log.warning("Hörprobe %s: %s", vid, ytdlp.reason(err))
     return p

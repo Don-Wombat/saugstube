@@ -4,7 +4,7 @@
    da, nicht passende gesperrt und unsichtbar), Rueckmeldung in der Zeile. #}
 <div class="card" id="ud-card" hx-get="/_usenet/downloads" hx-trigger="saug:refresh, usenet-changed from:body" hx-swap="outerHTML" data-morph data-topic="downloads">
   <div class="card-head"><h2>{{ _("Downloads") }}</h2>{{ info(_('Geplante, laufende und in den letzten 24 Stunden beendete Downloads dieser Seite und von Songs aus „Hinzufügen“ (Usenet). Abgebrochene verschwinden nach 15 Minuten. Filme und Serien stehen in der Karte darunter.')) }}</div>
-  <div class="newhint" data-hint-for="ud-list" hidden></div>
+  <div class="newhint" id="hint-ud-list" data-hint-for="ud-list" hidden></div>
   {% if rows %}
   <ul class="list" id="ud-list" data-hold="{{ _('Download|Downloads') }}">
   {% for d in rows %}

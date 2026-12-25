@@ -34,6 +34,14 @@ async def restore(trash_id: int) -> str:
     row = db.one("SELECT * FROM trash WHERE id=?", (trash_id,))
     if not row:
         raise ValueError(tr("Eintrag nicht im Papierkorb."))
+    # Ein Sync haelt das Lock minutenlang: nicht still warten (der Knopf liefe in den Proxy-Timeout und das
+    # Wiederherstellen kaeme spaeter unbemerkt), kurze Sperren (Ersetzen, Loeschen) aber abwarten
+    for _ in range(20):
+        if not sync.LOCK.locked():
+            break
+        await asyncio.sleep(0.5)
+    else:
+        raise ValueError(tr("Sync oder Ersetzen läuft gerade. Bitte danach erneut versuchen."))
     async with sync.LOCK:
         orig = await asyncio.to_thread(library.restore, trash_id)
         t = db.one("SELECT t.*, p.name AS pl FROM tracks t JOIN playlists p ON p.id=t.playlist_id WHERE t.id=?", (row["track_id"],)) if row["track_id"] else None

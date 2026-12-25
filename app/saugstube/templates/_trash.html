@@ -10,14 +10,14 @@
     <thead><tr><th>{{ _("Datei") }}</th><th>{{ _("Grund") }}</th><th class="opt">{{ _("Gelöscht") }}</th><th><span class="sr-only">{{ _("Aktion") }}</span></th></tr></thead>
     <tbody>{% for r in trash %}
       {% set settled = r.restored or r.purged %}
-      <tr id="trash-{{ r.id }}" data-anchor class="{{ 'trash-done' if settled }}{{ ' just' if just == r.id }}"><td><div class="t">{{ r.artist ~ ' – ' ~ r.title if r.title else r.orig_path.split('/')[-1] }}</div><div class="m">{{ r.orig_path }}</div></td>
+      <tr id="trash-{{ r.id }}" data-anchor class="{{ 'trash-done' if settled }}{{ ' just' if just == r.id }}"><td><div class="t">{{ (r.artist or r.channel or '') ~ ' – ' ~ r.title if r.title else r.orig_path.split('/')[-1] }}</div><div class="m">{{ r.orig_path }}</div></td>
         <td class="m">{{ r.reason or '' }}</td>
         <td class="opt m">{{ _("{0} · weg {1}", r.deleted|local, r.purge_after|local('%d.%m.')) }}</td>
         <td class="trash-act">
-          <button class="btn small quiet" hx-post="/trash/{{ r.id }}/restore" hx-target="#trash" hx-swap="outerHTML"{% if settled %} disabled aria-hidden="true"{% endif %}>{{ icon('retry', 14) }}{{ _("Wiederherstellen") }}</button>
+          <button class="btn small quiet" hx-post="/trash/{{ r.id }}/restore" hx-target="#trash" hx-swap="outerHTML"{% if settled or (just == r.id and row_flash and row_flash[1] == 'warn') %} disabled aria-hidden="true"{% endif %}>{{ icon('retry', 14) }}{{ _("Wiederherstellen") }}</button>
           {%- if r.purged %}<span class="up-state-over">{{ state('ok', 'ok', _('gelöscht')) }}</span>
           {%- elif r.restored %}<span class="up-state-over">{{ state('ok', 'ok', _('wiederhergestellt')) }}</span>
-          {%- elif just == r.id and row_flash %}<span class="note small up-row-note {{ row_flash[1] }}">{{ row_flash[0] }}</span>{% endif %}</td></tr>
+          {%- elif just == r.id and row_flash %}{# ueber dem Knopf wie die Zustaende: die Zeile waechst nicht #}<span class="up-state-over trash-note" title="{{ row_flash[0] }}">{{ state(row_flash[1], row_flash[1], row_flash[2]) }}</span>{% endif %}</td></tr>
     {% endfor %}</tbody>
   </table></div>
   <div class="pl-actions" style="margin-top: 10px">{% if purge_note %}<span class="note {{ purge_note[1] }}">{{ purge_note[0] }}</span>{% endif %}

@@ -7,7 +7,7 @@ sperrt saugstube.js den Knopf und zeigt einen Spinner.
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from . import catalog, cookies, db, extras, manage, quality, scheduler
+from . import catalog, cookies, db, extras, manage, quality, scheduler, sync
 from .config import settings
 from .web import render
 from .i18n import tr
@@ -174,7 +174,9 @@ async def track_unhide(request: Request, track_id: int):
 
 # --- Playlists und Cookies ----------------------------------------------------------------------------
 def _playlists_page(request: Request, flash: tuple[str, str] | None = None, just: int | None = None, status: int = 200):
-    ctx = {"playlists": catalog.playlists(), "cookies": cookies.status(), "flash": flash, "just": just,
+    pls = catalog.playlists()
+    ctx = {"playlists": pls, "shrink": {p["id"]: h for p in pls if (h := sync.shrink_hold(p["id"]))},
+           "cookies": cookies.status(), "flash": flash, "just": just,
            "sync_running": scheduler.is_running("sync"),
            "cookie_tracks": db.one("SELECT COUNT(*) AS n FROM tracks WHERE status='missing' AND reason LIKE '%Cookies%'")["n"]}
     if request.headers.get("hx-request"):
@@ -224,6 +226,20 @@ async def playlist_toggle(request: Request, pid: int):
 async def playlist_delete(request: Request, pid: int):
     return await _do(request, lambda: manage.delete_playlist(pid),
                      lambda r: (tr("„{0}“ entfernt, {1} Datei(en) für 14 Tage im Papierkorb.", r[0], r[1]), None))
+
+
+@router.post("/playlists/{pid}/shrink-accept", response_class=HTMLResponse)
+async def playlist_shrink_accept(request: Request, pid: int):
+    """Von der Notbremse zurueckgehaltene kuerzere Liste uebernehmen und gleich abgleichen (raeumt dann auf)."""
+    async def go():
+        try:
+            h = sync.shrink_accept(pid)
+        except ValueError as e:
+            raise manage.UserError(str(e)) from None
+        return h, scheduler.trigger("sync")
+    return await _do(request, go, lambda r: (
+        tr("Kürzere Liste übernommen ({0} statt {1} Einträge). {2}, entfernte Dateien liegen 14 Tage im Papierkorb.",
+           r[0]['n'], r[0]['before'], tr("Der Sync räumt jetzt auf") if r[1] else tr("Der laufende bzw. nächste Sync räumt auf")), pid))
 
 
 @router.post("/playlists/sync", response_class=HTMLResponse)

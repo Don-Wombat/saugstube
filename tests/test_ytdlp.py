@@ -61,3 +61,33 @@ def test_query_and_literal():
     assert ytdlp.query_for("Milky Chance", "Milky Chance - Stolen Dance") == "Milky Chance - Stolen Dance"
     assert ytdlp.query_for("Wheatus", "Teenage Dirtbag") == "Wheatus Teenage Dirtbag"
     assert ytdlp._literal("Chill (alt) 100%") == "%(_saug_none|Chill alt 100)s"
+    assert ytdlp._literal("Chill: Abend") == "%(_saug_none|Chill\\: Abend)s"
+
+
+async def test_list_top_partial_on_error(monkeypatch):
+    """Teilantwort (rc != 0, z. B. Folgeseite fehlt): Eintraege kommen, aber als unvollstaendig markiert."""
+    data = {"entries": [{"id": "1", "url": "https://soundcloud.com/a/t", "title": "T"}]}
+
+    async def fake(*args, timeout=0):
+        return 1, json.dumps(data), "ERROR: [soundcloud] page 3: HTTP Error 502"
+    monkeypatch.setattr(ytdlp, "call", fake)
+    entries, _ = await ytdlp.list_top("https://soundcloud.com/me/likes")
+    assert [e.id for e in entries] == ["1"] and entries.partial
+
+
+async def test_review_timeout_and_percent(monkeypatch, tmp_path):
+    import pytest
+    """Review 2026-12-24: haengendes yt-dlp bricht nicht den ganzen Sync ab; % im Playlistpfad wird maskiert."""
+    import asyncio
+    seen = []
+
+    async def hang(*args, timeout=900):
+        seen.append(args)
+        raise asyncio.TimeoutError
+    monkeypatch.setattr(ytdlp, "call", hang)
+    d = await ytdlp.download("https://youtu.be/x", tmp_path / "100% Techno", "100% Techno")
+    assert not d.ok and "Zeitüberschreitung" in d.error
+    assert any(a.startswith(f"{tmp_path}/100%% Techno/") for a in seen[0])
+    with pytest.raises(ytdlp.YtdlpError):
+        await ytdlp.list_top("https://youtube.com/playlist?list=x")
+    assert await ytdlp.search("x") == [] and await ytdlp.metadata("https://youtu.be/x") == ("", "", None)

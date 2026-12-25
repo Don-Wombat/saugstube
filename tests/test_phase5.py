@@ -60,6 +60,7 @@ def test_api_token(client, monkeypatch):
     monkeypatch.setattr(settings, "api_token", "geheim-token")
     assert client.get("/api/status").status_code == 401
     assert client.get("/api/status", headers={"Authorization": "Bearer falsch"}).status_code == 401
+    assert client.get("/api/status", headers={"Authorization": "Bearer tökén".encode("latin-1")}).status_code == 401   # nicht 500
     r = client.get("/api/status", headers={"Authorization": "Bearer geheim-token"})
     assert r.status_code == 200 and "upgrades_ready" in r.json()
     # Freigabe per Telegram ist entfernt (Nutzer, 2026-11-08): die Schnittstelle ist nur noch lesend
@@ -125,9 +126,14 @@ async def test_review_delete_restore_and_upgrades(lib):
     make_flac(lib / f)
     tid = db.ex("INSERT INTO tracks(playlist_id,source,source_id,status,file,lokal,title,artist,added,updated) VALUES(?,'youtube','rv1','ok',?,1,'T','L',?,?)",
                 (pid, f, db.now_iso(), db.now_iso()))
-    uid = db.ex("INSERT INTO upgrades(track_id,release,status,created) VALUES(?,'R','ready',?)", (tid, db.now_iso()))
+    uid = db.ex("INSERT INTO upgrades(track_id,release,status,created) VALUES(?,'R','replacing',?)", (tid, db.now_iso()))
+    with pytest.raises(manage.UserError, match="ersetzt"):   # laufendes Ersetzen: nicht darunter wegloeschen
+        await manage.delete_track(tid)
+    db.ex("UPDATE upgrades SET status='ready' WHERE id=?", (uid,))
+    chk = db.ex("INSERT INTO upgrades(track_id,release,status,created) VALUES(?,'R2','checking',?)", (tid, db.now_iso()))
     await manage.delete_track(tid)
     assert db.one("SELECT status FROM upgrades WHERE id=?", (uid,))["status"] == "rejected"
+    assert db.one("SELECT status FROM upgrades WHERE id=?", (chk,))["status"] == "rejected"
     try:
         await upgrades.replace(uid)
     except ValueError:

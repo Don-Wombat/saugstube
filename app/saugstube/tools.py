@@ -37,9 +37,10 @@ async def ensure_ytdlp(update: bool = False) -> str:
     """venv anlegen, yt-dlp installieren bzw. aktualisieren. Gibt die Version zurueck."""
     async with _lock:
         py = settings.venv_dir / "bin" / "python"
-        if not py.exists():
+        # bin/pip entsteht erst nach ensurepip: fehlt es, war das Anlegen unterbrochen (bin/python gibt es dann schon)
+        if not py.exists() or not (settings.venv_dir / "bin" / "pip").exists():
             log.info("Lege venv fuer yt-dlp an: %s", settings.venv_dir)
-            rc, out = await run(sys.executable, "-m", "venv", str(settings.venv_dir))
+            rc, out = await run(sys.executable, "-m", "venv", "--clear", str(settings.venv_dir))
             if rc:
                 raise RuntimeError(f"venv anlegen fehlgeschlagen: {out.strip()[-300:]}")
         if update or not (settings.venv_dir / "bin" / "yt-dlp").exists():

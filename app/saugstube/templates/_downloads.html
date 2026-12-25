@@ -6,7 +6,7 @@
      hx-trigger="saug:refresh, downloads-changed from:body"{% if not downloads and not flash %} hidden{% endif %}>
   <div class="card-head"><h2>{{ _("Downloads") }}</h2>{{ info(_('Usenet-Downloads über SABnzbd (Kategorie saugstube) der letzten 24 Stunden.')) }}</div>
   {{ feedback(flash) }}
-  <div class="newhint" data-hint-for="dl-list" hidden></div>
+  <div class="newhint" id="hint-dl-list" data-hint-for="dl-list" hidden></div>
   <ul class="list" id="dl-list" data-hold="{{ _('Download|Downloads') }}">
   {% for d in downloads %}
     <li id="dl-{{ d.id }}"{% if just == d.id %} class="just"{% endif %} data-anchor><div class="grow">

@@ -119,16 +119,29 @@ def _store_entries(pl, entries: list, now: str, run: str, stats: dict) -> None:
               (pid, e.source, e.id, e.url, e.title, e.artist, e.artist, e.duration, pos, now, now, run))
     # Notbremse: ploetzlich viel kuerzere Liste (Teilantwort, Konto-Problem) -> nichts aufraeumen
     before = pl["entries"] or 0
-    if listsrc.kind(pl["url"]) == "spotify" and len(entries) >= listsrc.SPOTIFY_MAX:
-        pass   # Spotify shows only the first 100: a track beyond them is not gone, just out of view
+    partial = getattr(entries, "partial", "")
+    held = False
+    if partial:   # yt-dlp endete mit Fehler: die Liste kann unvollstaendig sein
+        db.event("sync", tr("{0}: Liste womöglich unvollständig ({1}), Aufräumen ausgesetzt", name, partial), "warn")
+    elif listsrc.kind(pl["url"]) == "spotify" and len(entries) >= listsrc.SPOTIFY_MAX:
+        db.kv_del(f"shrink:{pid}")   # Spotify shows only the first 100: a track beyond them is not gone, just out of view
     elif before > 20 and len(entries) < before * SHRINK_GUARD:
-        db.event("sync", tr("{0}: nur {1} statt {2} Einträge, Aufräumen ausgesetzt", name, len(entries), before), "warn")
+        # Bleibt ausgesetzt, bis die kuerzere Liste unter Playlists uebernommen wird (shrink_accept): ein Konto-Problem dauert
+        # oft mehrere Laeufe, nach N Laeufen von selbst aufzuraeumen hiesse hunderte Dateien in den Papierkorb
+        held = True
+        old = db.kv_get(f"shrink:{pid}") or {}
+        if old.get("n") != len(entries):   # Ereignis nur bei neuem Stand, nicht bei jedem Lauf
+            db.event("sync", tr("{0}: nur {1} statt {2} Einträge, Aufräumen ausgesetzt (unter Playlists übernehmen, falls gewollt)",
+                                name, len(entries), before), "warn")
+        db.kv_set(f"shrink:{pid}", {"n": len(entries), "before": before, "at": now})
     else:
         stats["removed"] = db.changed("""UPDATE tracks SET status='removed', updated=? WHERE playlist_id=? AND lokal=0
                                          AND source IN ('soundcloud','youtube','spotify','deezer') AND (seen IS NULL OR seen<>?)
                                          AND status NOT IN ('removed','deleted','moved')""",
                                       (now, pid, run))
-    db.ex("UPDATE playlists SET entries=?, last_error=NULL WHERE id=?", (len(entries), pid))
+        db.kv_del(f"shrink:{pid}")
+    # Teilantwort oder Notbremse: Zahl nicht als neuen Massstab merken, sonst raeumte der naechste Lauf gegen die verkuerzte Liste auf
+    db.ex("UPDATE playlists SET entries=COALESCE(?, entries), last_error=NULL WHERE id=?", (None if partial or held else len(entries), pid))
 
 
 async def sync_playlist(pl, ctx: scheduler.Ctx, part: tuple[float, float] = (0.0, 1.0)) -> dict:
@@ -157,10 +170,15 @@ async def _sync_playlist(pl, ctx: scheduler.Ctx, part: tuple[float, float]) -> d
     run = f"{now}#{secrets.token_hex(4)}"   # Kennung dieses Abrufs: zwei Laeufe in derselben Sekunde blieben sonst ununterscheidbar
     if entries is not None:
         _store_entries(pl, entries, now, run, stats)
-    # Datei verschwunden (von Hand geloescht)? Dann neu laden
-    for t in db.q("SELECT id, file FROM tracks WHERE playlist_id=? AND status='ok' AND file IS NOT NULL", (pid,)):
-        if not (settings.music_dir / t["file"]).exists():
-            db.ex("UPDATE tracks SET status='pending', file=NULL WHERE id=?", (t["id"],))
+    # Datei verschwunden (von Hand geloescht)? Dann neu laden. Nur Titel mit Quelle (ohne url, z. B. aus dem Usenet, holte
+    # sie niemand zurueck), und nicht, wenn alle fehlen (Musik-Mount fehlt: sonst wuerde alles neu geladen)
+    have = db.q(f"SELECT id, file FROM tracks WHERE playlist_id=? AND status='ok' AND file IS NOT NULL AND (url IS NOT NULL OR source IN {SEARCH_SQL})", (pid,))
+    gone = [t["id"] for t in have if not (settings.music_dir / t["file"]).exists()]
+    if len(gone) > 3 and len(gone) == len(have):
+        db.event("sync", tr("{0}: keine einzige Datei gefunden (Mount?), nichts neu geladen", name), "warn")
+    else:
+        for tid in gone:
+            db.ex("UPDATE tracks SET status='pending', file=NULL WHERE id=?", (tid,))
 
     dest = settings.playlists_dir / name
     dest.mkdir(parents=True, exist_ok=True)
@@ -215,6 +233,21 @@ async def _sync_playlist(pl, ctx: scheduler.Ctx, part: tuple[float, float]) -> d
     return stats
 
 
+def shrink_hold(pid: int) -> dict | None:
+    """Von der Notbremse zurueckgehaltener kuerzerer Stand: {"n", "before", "at"} oder None."""
+    return db.kv_get(f"shrink:{pid}")
+
+
+def shrink_accept(pid: int) -> dict:
+    """Kuerzere Liste als neuen Massstab uebernehmen: der naechste Lauf raeumt gegen sie auf (Dateien 14 Tage im Papierkorb)."""
+    h = shrink_hold(pid)
+    if not h:
+        raise ValueError(tr("Keine zurückgehaltene Liste (inzwischen wieder vollständig?)."))
+    db.ex("UPDATE playlists SET entries=? WHERE id=?", (h["n"], pid))
+    db.kv_del(f"shrink:{pid}")
+    return h
+
+
 def _retag_playlist(pid: int, name: str) -> int:
     """Album-Tags vereinheitlichen und vertauschte Kuenstler/Titel richten."""
     n = 0
@@ -251,7 +284,8 @@ def forget_in_navidrome(filename: str) -> None:
 
 async def cleanup_navidrome_playlists() -> None:
     # Altbestand: Phase 1 merkte sich nur Namen (= .nsp)
-    names = [n if n.endswith((".nsp", ".m3u")) else f"{n}.nsp" for n in (db.kv_get("nd_cleanup") or []) + (db.kv_get("nsp_cleanup") or [])]
+    seen_nd, seen_nsp = list(db.kv_get("nd_cleanup") or []), list(db.kv_get("nsp_cleanup") or [])
+    names = [n if n.endswith((".nsp", ".m3u")) else f"{n}.nsp" for n in seen_nd + seen_nsp]
     if not names or not services.navidrome.configured:
         return
     try:
@@ -270,9 +304,10 @@ async def cleanup_navidrome_playlists() -> None:
                 db.event("navidrome", tr("Playlist-Eintrag „{0}“ in Navidrome gelöscht", fname))
         except Exception as e:  # noqa: BLE001
             db.event("navidrome", tr("„{0}“ bitte in Navidrome von Hand löschen: {1}", fname, e), "warn")
-    # nach einem Fehler nur einmal melden, nicht bei jedem Lauf
-    db.kv_set("nd_cleanup", [])
-    db.kv_set("nsp_cleanup", [])
+    # nach einem Fehler nur einmal melden, nicht bei jedem Lauf. Nur die hier behandelten Namen austragen: was
+    # forget_in_navidrome waehrend der Abfragen eingetragen hat, ist beim naechsten Mal dran
+    for key, done in (("nd_cleanup", seen_nd), ("nsp_cleanup", seen_nsp)):
+        db.kv_set(key, [n for n in (db.kv_get(key) or []) if n not in done])
 
 
 async def refresh_music_server() -> None:

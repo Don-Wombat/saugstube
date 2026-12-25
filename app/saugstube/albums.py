@@ -74,6 +74,7 @@ class Release:
     year: str
     tracks: list[Track] = field(default_factory=list)
     fmt: str = ""
+    replaced: dict[str, str] = field(default_factory=dict)   # import_release: Zielpfad (relativ) -> Papierkorb-Pfad der ersetzten Datei
 
 
 def _first(tags, *keys) -> str:
@@ -106,7 +107,14 @@ def read_track(path: Path) -> Track | None:
 
 def find_audio(folder: Path) -> list[Path]:
     return sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in AUDIO_IN
-                  and "sample" not in p.name.lower() and not p.name.startswith("."))
+                  and not _is_sample(p, folder) and not p.name.startswith("."))
+
+
+def _is_sample(p: Path, root: Path) -> bool:
+    """Scene-Sample (Ordner "Sample(s)" oder Name "...-sample"), nicht jeder Titel mit "sample" im Namen ("Sample in a Jar")."""
+    if any(part.lower() in ("sample", "samples") for part in p.relative_to(root).parts[:-1]):
+        return True
+    return bool(re.search(r"(?i)(^|[-_.])sample$|^sample[-_.]", p.stem))
 
 
 def plan_release(src: Path) -> Release:
@@ -169,13 +177,31 @@ def _cover(src_dir: Path) -> Path | None:
     return max(imgs, key=lambda p: p.stat().st_size) if imgs else None
 
 
+def _better_than_existing(t: Track) -> bool:
+    """Liegt am Ziel schon eine Datei (anderes Release desselben Albums), ist die neue Quelle dann besser? Nur eine hoehere
+    Qualitaetsstufe zaehlt (V0 -> 320, MP3 -> FLAC); gleich gut oder schlechter: die vorhandene bleibt (erneuter Import harmlos).
+    FLAC wird ohnehin zu Opus 256 wie die vorhandene .opus, dort nie ersetzen."""
+    from . import library, quality
+    if t.dest.suffix == ".opus" and t.src.suffix.lower() in LOSSLESS:
+        return False
+    return quality.level(*library.info(t.src)) > quality.level(*library.info(t.dest))
+
+
 def import_release(src: Path) -> Release:
-    """Release einlesen und ablegen. Bereits vorhandene Zieldateien bleiben (erneuter Import ist harmlos)."""
+    """Release einlesen und ablegen. Vorhandene Zieldateien bleiben, ausser die neue Quelle ist eine Qualitaetsstufe besser:
+    dann kommt die alte in den Papierkorb (rel.replaced), sonst zeigte ein Upgrade still auf die alte, schlechtere Datei und das
+    Staging mit der besseren wurde geloescht (Review 2026-12-24)."""
+    from . import library
     rel = plan_release(src)
     rel.album_dir.mkdir(parents=True, exist_ok=True)
     for t in rel.tracks:
         if t.dest.exists():
-            continue
+            if not _better_than_existing(t):
+                continue
+            relpath = library.rel(t.dest)
+            trashed = library.to_trash(relpath, f"ersetzt durch besseres Release {src.name}"[:300])
+            if trashed:
+                rel.replaced[relpath] = trashed
         if t.dest.suffix == ".opus" and t.src.suffix.lower() in LOSSLESS:
             convert_to_opus(t.src, t.dest)
         else:
@@ -199,7 +225,7 @@ def match_track(tracks: list[Track], title: str, duration: float | None = None, 
     """Gesuchten Titel im Release finden: Titel-Aehnlichkeit, Laenge (+-10 s bzw. 5 %) als Bestaetigung."""
     want = _norm(title)
     if artist:
-        want = _norm(re.sub(re.escape(artist), "", title, flags=re.I)) or want
+        want = _norm(re.sub(rf"(?<!\w){re.escape(artist)}(?!\w)", "", title, flags=re.I)) or want
     best, best_score = None, 0.0
     for t in tracks:
         score = difflib.SequenceMatcher(None, want, _norm(t.title)).ratio()

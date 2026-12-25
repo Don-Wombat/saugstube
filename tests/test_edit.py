@@ -143,3 +143,46 @@ def test_delete_ignores_older_trash_rows(logged_in, lib, monkeypatch):
     monkeypatch.setattr(manage, "_after_change", lambda: calls.append(1))
     r = logged_in.post("/songs/delete", data={"ids": [str(t2), str(t3)]}, headers={"HX-Request": "true"})
     assert "2 Titel gelöscht, 2 Dateien" in r.text and calls == [1]
+
+
+async def test_review_rename_and_move_keep_upgrades_and_foreign_m3u(lib, monkeypatch):
+    """Review 2026-12-24: fremde .m3u beim Umbenennen nicht ueberschreiben; Papierkorb zeigt danach in den neuen Ordner;
+    offene Upgrade-Vorschlaege gehen beim Verschieben mit; Playlist entfernen schliesst sie."""
+    a, b = _pl("RvA"), _pl("RvB")
+    tid = _track(a, "RvA", "r1")
+    tid2 = _track(a, "RvA", "r2")
+    (lib / "Playlists" / "Handarbeit.m3u").write_text("#EXTM3U\n")
+    with pytest.raises(manage.UserError):
+        await manage.rename_playlist(a, "Handarbeit")
+    assert (lib / "Playlists" / "Handarbeit.m3u").read_text() == "#EXTM3U\n"
+    db.ex("""INSERT INTO trash(track_id,orig_path,trash_path,deleted,purge_after) VALUES(?,'Playlists/RvA/alt.flac','.trash/alt.flac',?,?)""",
+          (tid2, db.now_iso(), db.now_iso()))
+    await manage.rename_playlist(a, "RvNeu")
+    assert db.one("SELECT orig_path FROM trash WHERE track_id=?", (tid2,))["orig_path"] == "Playlists/RvNeu/alt.flac"
+    uid = db.ex("INSERT INTO upgrades(track_id,release,status,created) VALUES(?,'R FLAC','downloading',?)", (tid, db.now_iso()))
+    dl = db.ex("INSERT INTO downloads(nzo_id,kind,title,status,track_id,created,updated) VALUES('nzo_rvm','upgrade','R','downloading',?,?,?)",
+               (tid, db.now_iso(), db.now_iso()))
+    res = await manage.edit_track(tid, "Y", "X", b)
+    assert db.one("SELECT track_id FROM upgrades WHERE id=?", (uid,))["track_id"] == res["id"]
+    assert db.one("SELECT track_id FROM downloads WHERE id=?", (dl,))["track_id"] == res["id"]
+    db.ex("UPDATE downloads SET status='done' WHERE id=?", (dl,))
+    from saugstube import services
+    deleted = []
+
+    async def sab_delete(nzo, history=True, del_files=False):
+        deleted.append(nzo)
+    monkeypatch.setattr(services, "sab_delete", sab_delete)
+    did = db.ex("INSERT INTO downloads(nzo_id,kind,title,status,created,updated) VALUES('nzo_rv','upgrade','R','downloading',?,?)",
+                (db.now_iso(), db.now_iso()))
+    db.ex("UPDATE upgrades SET download_id=? WHERE id=?", (did, uid))
+    await manage.delete_playlist(b)
+    assert db.one("SELECT status FROM downloads WHERE id=?", (did,))["status"] == "cancelled" and "nzo_rv" in deleted
+
+
+async def test_review_rename_moves_pending_marks(lib):
+    a = _pl("NmA")
+    tid = _track(a, "NmA", "n1")
+    db.ex("INSERT INTO nd_marks(track_id,from_file,to_file,starred,created,deadline) VALUES(?,'alt','Playlists/NmA/X - Y [n1].flac',1,?,?)",
+          (tid, db.now_iso(), db.now_iso()))
+    await manage.rename_playlist(a, "NmB")
+    assert db.one("SELECT to_file FROM nd_marks WHERE track_id=?", (tid,))["to_file"] == "Playlists/NmB/X - Y [n1].flac"

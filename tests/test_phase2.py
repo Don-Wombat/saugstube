@@ -148,6 +148,22 @@ def test_playlist_actions_feedback(logged_in, tmp_path, monkeypatch):
     assert "Keine gültige cookies.txt" in r.text
 
 
+def test_playlist_shrink_accept_route(logged_in, monkeypatch):
+    """Notbremse: Hinweis mit Knopf in der Zeile, Uebernehmen setzt den Massstab und startet den Sync."""
+    from saugstube import pages
+    started = []
+    monkeypatch.setattr(pages.scheduler, "trigger", lambda name: started.append(name) or True)
+    pid = db.ex("INSERT INTO playlists(name,url,created,entries) VALUES('Schrumpf','https://soundcloud.com/s/likes',?,400)", (db.now_iso(),))
+    db.kv_set(f"shrink:{pid}", {"n": 30, "before": 400, "at": db.now_iso()})
+    r = logged_in.get("/playlists")
+    assert "nur 30 statt 400 Einträge" in r.text and f"/playlists/{pid}/shrink-accept" in r.text
+    r = logged_in.post(f"/playlists/{pid}/shrink-accept", headers={"HX-Request": "true"})
+    assert "Kürzere Liste übernommen (30 statt 400" in r.text and 'class="just' in r.text and started == ["sync"]
+    assert db.one("SELECT entries FROM playlists WHERE id=?", (pid,))["entries"] == 30 and db.kv_get(f"shrink:{pid}") is None
+    r = logged_in.post(f"/playlists/{pid}/shrink-accept", headers={"HX-Request": "true"})
+    assert "Keine zurückgehaltene Liste" in r.text and "flash warn" in r.text
+
+
 def test_missing_row_actions(logged_in):
     pid = db.ex("INSERT INTO playlists(name,url,created) VALUES('Row','https://soundcloud.com/r/likes',?)", (db.now_iso(),))
     tid = db.ex("""INSERT INTO tracks(playlist_id,source,source_id,url,title,status,reason,added,updated)

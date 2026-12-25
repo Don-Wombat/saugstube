@@ -98,12 +98,22 @@ async def rename_playlist(pid: int, new: str) -> str:
         src, dst = settings.playlists_dir / old, settings.playlists_dir / new
         if dst.exists() and not (src.exists() and os.path.samefile(src, dst)):
             raise UserError(tr("Unter Playlists/ gibt es schon „{0}“.", new))
+        if (settings.playlists_dir / f"{new}.m3u").exists():   # fremde .m3u (z. B. von Hand gepflegt) nicht ueberschreiben
+            raise UserError(tr("Unter Playlists/ gibt es schon „{0}“.", f"{new}.m3u"))
         if src.exists():
             os.rename(src, dst)
         prefix_old, prefix_new = f"{settings.playlists_name}/{old}/", f"{settings.playlists_name}/{new}/"
         db.ex("UPDATE playlists SET name=? WHERE id=?", (new, pid))
         db.ex("UPDATE tracks SET file=? || substr(file, ?) WHERE playlist_id=? AND file LIKE ?",
               (prefix_new, len(prefix_old) + 1, pid, prefix_old + "%"))   # nur Titel dieser Playlist, Platzhalter im Namen sind harmlos
+        # Papierkorb und Upgrade-Rueckgaengig stellen sonst in den alten Ordner zurueck (zweiter Ordner in Navidrome)
+        db.ex("""UPDATE trash SET orig_path=? || substr(orig_path, ?) WHERE restored IS NULL AND orig_path LIKE ?
+                 AND track_id IN (SELECT id FROM tracks WHERE playlist_id=?)""", (prefix_new, len(prefix_old) + 1, prefix_old + "%", pid))
+        db.ex("""UPDATE upgrades SET old_file=? || substr(old_file, ?) WHERE status='replaced' AND old_file LIKE ?
+                 AND track_id IN (SELECT id FROM tracks WHERE playlist_id=?)""", (prefix_new, len(prefix_old) + 1, prefix_old + "%", pid))
+        # wartende Stern-/Bewertungs-Uebernahme sucht die neue Datei unter ihrem Pfad
+        db.ex("""UPDATE nd_marks SET to_file=? || substr(to_file, ?) WHERE status='pending' AND to_file LIKE ?
+                 AND track_id IN (SELECT id FROM tracks WHERE playlist_id=?)""", (prefix_new, len(prefix_old) + 1, prefix_old + "%", pid))
         await asyncio.to_thread(sync._retag_playlist, pid, new)
         await asyncio.to_thread(sync._write_m3u, pid, new)
         old_m3u = settings.playlists_dir / f"{old}.m3u"
@@ -119,6 +129,13 @@ async def delete_playlist(pid: int) -> tuple[str, int]:
     """Playlist entfernen: alle Dateien in den Papierkorb (14 Tage wiederherstellbar), .m3u weg, Eintrag in Navidrome loeschen."""
     pl = _pl(pid)
     _busy()
+    # Offene Upgrades schliessen wie beim Entfernen eines Titels: sonst loescht die Kaskade nur die Zeilen, Staging-Ordner
+    # und laufende SABnzbd-Downloads blieben unverwaltet liegen
+    if db.one("""SELECT 1 FROM upgrades u JOIN tracks t ON t.id=u.track_id WHERE t.playlist_id=? AND u.status='replacing'""", (pid,)):
+        raise UserError(tr("Ein Titel der Playlist wird gerade ersetzt. Bitte danach erneut versuchen."))
+    for r in db.q("""SELECT DISTINCT u.track_id FROM upgrades u JOIN tracks t ON t.id=u.track_id
+                      WHERE t.playlist_id=? AND u.status IN ('ready','downloading','checking')""", (pid,)):
+        await _close_upgrades(r["track_id"])
     n = 0
     async with sync.LOCK:
         for t in db.q("SELECT id, file FROM tracks WHERE playlist_id=? AND file IS NOT NULL", (pid,)):
@@ -139,6 +156,7 @@ async def delete_playlist(pid: int) -> tuple[str, int]:
             m3u.unlink()
         sync.forget_in_navidrome(f"{pl['name']}.m3u")
         db.ex("DELETE FROM playlists WHERE id=?", (pid,))
+        db.kv_del(f"shrink:{pid}")   # zurueckgehaltener Stand der Notbremse
     db.event("playlist", tr("Playlist „{0}“ entfernt, {1} Datei(en) im Papierkorb", pl['name'], n))
     _after_change()
     return pl["name"], n
@@ -194,8 +212,13 @@ async def edit_track(track_id: int, title: str, artist: str, playlist_id: int) -
     if move and db.one("SELECT 1 FROM tracks WHERE playlist_id=? AND source_id=? AND status<>'removed'", (target["id"], t["source_id"])):
         raise UserError(tr("Den Song gibt es in „{0}“ schon.", target['name']))
     _busy()
+    if move and db.one("SELECT 1 FROM upgrades WHERE track_id=? AND status='replacing'", (track_id,)):
+        raise UserError(tr("Der Titel wird gerade ersetzt. Bitte danach erneut versuchen."))
     changes = []
     async with sync.LOCK:
+        cur = db.one("SELECT file, status, playlist_id FROM tracks WHERE id=?", (track_id,))   # Ersetzen/Rueckgaengig dazwischen?
+        if not cur or cur["status"] != "ok" or cur["file"] != t["file"] or cur["playlist_id"] != t["playlist_id"]:
+            raise UserError(tr("Der Song hat sich inzwischen geändert, bitte erneut versuchen."))
         path = library.absolute(t["file"])
         if await asyncio.to_thread(library.set_tags, path, artist, title):
             changes.append("Tags")
@@ -223,8 +246,14 @@ async def edit_track(track_id: int, title: str, artist: str, playlist_id: int) -
                                   FROM tracks WHERE id=?""", (target["id"], title, artist, new_rel, now, now, track_id))
                 db.ex("UPDATE tracks SET status='moved', file=NULL, reason=?, updated=? WHERE id=?",
                       (tr("verschoben nach {0}", target['name']), now, track_id))
+                # offene Upgrade-Vorschlaege gehen mit (am alten Eintrag ohne Datei liefe "Ersetzen" ins Leere)
+                db.ex("UPDATE upgrades SET track_id=? WHERE track_id=? AND status IN ('downloading','ready','checking')", (new_id, track_id))
+                # laufende Downloads dazu: der fertige Download sucht den Titel ueber downloads.track_id
+                db.ex("UPDATE downloads SET track_id=? WHERE track_id=? AND status IN ('queued','downloading','importing')", (new_id, track_id))
             else:
                 db.ex("UPDATE tracks SET playlist_id=?, file=?, position=NULL, updated=? WHERE id=?", (target["id"], new_rel, now, track_id))
+            db.ex("UPDATE nd_marks SET track_id=?, to_file=? WHERE status='pending' AND track_id=? AND to_file=?",
+                  (new_id, new_rel, track_id, t["file"]))   # Stern/Bewertung folgen der Datei
             changes.append(tr("nach „{0}“ verschoben", target['name']))
         db.ex("UPDATE tracks SET title=?, artist=?, edited=1, updated=? WHERE id=?", (title, artist, db.now_iso(), new_id))
         for pid, name in {(t["playlist_id"], t["pl"]), (target["id"], target["name"])}:
@@ -267,16 +296,12 @@ async def add_media(url: str, playlist_id: int) -> dict:
     return dict(t)
 
 
-async def delete_track(track_id: int, why: str = "Duplikat", refresh: bool = True) -> str:
-    """Einen Eintrag entfernen (z. B. ein Duplikat). Die Datei kommt in den Papierkorb, ausser ein anderer Eintrag nutzt sie
-    noch (gemeinsame Album-Datei). Der Eintrag bleibt als 'deleted' stehen (auch lokale): so kann das Wiederherstellen aus
-    dem Papierkorb ihn wieder verknuepfen, und der Sync laedt Titel aus der Quelle nicht neu. Offene Upgrade-Vorschlaege
-    des Titels werden geschlossen (sonst liefe ein spaeteres "Ersetzen" auf einen geloeschten Titel)."""
+async def _close_upgrades(track_id: int, why: str = "Titel entfernt") -> None:
+    """Offene Upgrade-Vorschlaege eines Titels schliessen (Staging aufraeumen, laufenden Download abbrechen)."""
     from . import downloads, upgrades
-    t = db.one("SELECT t.*, p.name AS pl FROM tracks t JOIN playlists p ON p.id=t.playlist_id WHERE t.id=?", (track_id,))
-    if not t or t["status"] != "ok":
-        raise UserError(tr("Nur vorhandene Titel lassen sich entfernen."))
-    _busy()
+    # 'checking' (Album-Mitnahme prueft gerade): schliessen, _take_from schreibt dann nichts mehr hinein
+    db.ex("UPDATE upgrades SET status='rejected', message=?, decided=? WHERE track_id=? AND status='checking'",
+          (why, db.now_iso(), track_id))
     for u in db.q("SELECT * FROM upgrades WHERE track_id=? AND status IN ('ready','downloading')", (track_id,)):
         try:
             if u["status"] == "ready":
@@ -285,9 +310,28 @@ async def delete_track(track_id: int, why: str = "Duplikat", refresh: bool = Tru
                 await downloads.cancel(u["download_id"])
         except (ValueError, downloads.DownloadError):
             pass
-        db.ex("UPDATE upgrades SET status='rejected', message='Titel entfernt', decided=? WHERE id=? AND status IN ('ready','downloading')",
-              (db.now_iso(), u["id"]))
+        db.ex("UPDATE upgrades SET status='rejected', message=?, decided=? WHERE id=? AND status IN ('ready','downloading')",
+              (why, db.now_iso(), u["id"]))
+
+
+async def delete_track(track_id: int, why: str = "Duplikat", refresh: bool = True) -> str:
+    """Einen Eintrag entfernen (z. B. ein Duplikat). Die Datei kommt in den Papierkorb, ausser ein anderer Eintrag nutzt sie
+    noch (gemeinsame Album-Datei). Der Eintrag bleibt als 'deleted' stehen (auch lokale): so kann das Wiederherstellen aus
+    dem Papierkorb ihn wieder verknuepfen, und der Sync laedt Titel aus der Quelle nicht neu. Offene Upgrade-Vorschlaege
+    des Titels werden geschlossen (sonst liefe ein spaeteres "Ersetzen" auf einen geloeschten Titel)."""
+    t = db.one("SELECT t.*, p.name AS pl FROM tracks t JOIN playlists p ON p.id=t.playlist_id WHERE t.id=?", (track_id,))
+    if not t or t["status"] != "ok":
+        raise UserError(tr("Nur vorhandene Titel lassen sich entfernen."))
+    _busy()
+    if db.one("SELECT 1 FROM upgrades WHERE track_id=? AND status='replacing'", (track_id,)):
+        raise UserError(tr("Der Titel wird gerade ersetzt. Bitte danach erneut versuchen."))
+    await _close_upgrades(track_id)
     async with sync.LOCK:
+        # neu lesen: waehrend des Wartens kann Ersetzen/Rueckgaengig die Datei getauscht haben (mit dem alten Pfad bliebe
+        # die jetzige Datei unverwaltet liegen)
+        cur = db.one("SELECT file, status FROM tracks WHERE id=?", (track_id,))
+        if not cur or cur["status"] != "ok" or cur["file"] != t["file"]:
+            raise UserError(tr("Der Titel hat sich inzwischen geändert, bitte erneut versuchen."))
         shared = t["file"] and (not library.is_playlist_file(t["file"])   # Datei aus einem Album: bleibt dort
                                 or db.one("SELECT 1 FROM tracks WHERE file=? AND id<>? AND status='ok'", (t["file"], track_id)))
         trashed = None

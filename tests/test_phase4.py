@@ -401,6 +401,7 @@ async def test_album_fallback(env, monkeypatch):
 def test_review_base_title():
     assert upgrades._base_title("Milky Chance", "Milky Chance - Stolen Dance (Official Video)") == "Stolen Dance"
     assert upgrades._base_title("", "Track [Extended Mix] (feat. X)") == "Track"
+    assert upgrades._base_title("Muse", "Muscle Museum") == "Muscle Museum"   # Kuenstler nur als ganzes Wort
 
 
 async def test_review_album_fallback_capped(env, monkeypatch):
@@ -886,3 +887,26 @@ async def test_waiting_low_fingerprint_dropped_at_start(env, monkeypatch):
     assert await upgrades.drop_low_fingerprint() == 0
     assert db.one("SELECT status FROM upgrades WHERE id=?", (hand,))["status"] == "ready"
     db.ex("UPDATE upgrades SET status='rejected' WHERE track_id=? AND status='ready'", (tid,))
+
+
+async def test_complete_after_close_keeps_proposal_closed(env, monkeypatch):
+    """Waehrend der Pruefung geschlossen (Titel entfernt): der fertige Download oeffnet den Vorschlag nicht wieder."""
+    tmp, calls = env
+    pid, tid = _track()
+    did = db.ex("""INSERT INTO downloads(nzo_id,kind,title,status,track_id,created,updated) VALUES('nzo_cl','upgrade','R','importing',?,?,?)""",
+                (tid, db.now_iso(), db.now_iso()))
+    uid = db.ex("INSERT INTO upgrades(track_id,download_id,release,status,created) VALUES(?,?,'R','downloading',?)", (tid, did, db.now_iso()))
+    src = settings.media_dir / "downloads" / "complete" / "saugstube" / "Rcl"
+    tagged_flac(src / "01.flac", "Stolen Dance", 1, seconds=314)
+    real = upgrades._analyse
+
+    def closing(u, t, storage, want=None):
+        db.ex("UPDATE upgrades SET status='rejected', message='Titel entfernt' WHERE id=?", (uid,))
+        return real(u, t, storage, want)
+    monkeypatch.setattr(upgrades, "_analyse", closing)
+    monkeypatch.setattr(analysis, "fingerprint", lambda p, seconds=180: [1, 2, 3] * 30)
+    monkeypatch.setattr(analysis, "spectrum_cutoff", lambda p, length=None: None)
+    monkeypatch.setattr(analysis, "preview", lambda src, dest, length=None: False)
+    msg = await upgrades.on_download_complete(dict(db.one("SELECT * FROM downloads WHERE id=?", (did,))), src)
+    assert "geschlossen" in msg and not src.exists()
+    assert db.one("SELECT status FROM upgrades WHERE id=?", (uid,))["status"] == "rejected"

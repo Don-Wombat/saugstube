@@ -113,7 +113,8 @@ def info(path: Path) -> tuple[str | None, int | None]:
         return None, None
     if f is None:
         return None, None
-    fmt = {"OggOpus": "opus", "MP4": "aac", "MP3": "mp3", "FLAC": "flac", "OggVorbis": "vorbis"}.get(type(f).__name__, type(f).__name__.lower())
+    fmt = {"OggOpus": "opus", "MP4": "aac", "MP3": "mp3", "FLAC": "flac", "OggVorbis": "vorbis",
+           "WAVE": "wav", "AIFF": "aiff", "WavPack": "wavpack", "MonkeysAudio": "ape"}.get(type(f).__name__, type(f).__name__.lower())
     if fmt == "aac" and getattr(f.info, "codec", "").startswith("alac"):
         fmt = "alac"
     br = getattr(f.info, "bitrate", 0) or 0
@@ -239,8 +240,11 @@ def to_trash(relpath: str, reason: str, track_id: int | None = None) -> str | No
     if not src.exists():
         return None
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    dest = settings.trash_dir / stamp / Path(relpath).relative_to(settings.playlists_name) if relpath.startswith(settings.playlists_name + "/") \
-        else settings.trash_dir / stamp / relpath
+    inner = Path(relpath).relative_to(settings.playlists_name) if relpath.startswith(settings.playlists_name + "/") else Path(relpath)
+    dest, n = settings.trash_dir / stamp / inner, 1
+    while dest.exists():   # derselbe Pfad zweimal in einer Sekunde (Album-Datei ersetzt, gleich darauf Rueckgaengig): nie ueberschreiben
+        n += 1
+        dest = settings.trash_dir / f"{stamp}-{n}" / inner
     dest.parent.mkdir(parents=True, exist_ok=True)
     (settings.trash_dir / ".ndignore").touch(exist_ok=True)   # doppelt haelt besser: Navidrome uebergeht den Ordner sicher
     shutil.move(str(src), str(dest))
@@ -255,8 +259,10 @@ def restore(trash_id: int) -> str:
     if not row:
         raise ValueError(tr("Eintrag nicht im Papierkorb"))
     src, dest = absolute(row["trash_path"]), absolute(row["orig_path"])
+    if not src.exists():   # vorher roher OSError samt vollem Pfad in der Zeile (Klick-Audit 2026-12-25)
+        raise ValueError(tr("Datei fehlt im Papierkorb (von Hand gelöscht?)"))
     if dest.exists():
-        raise ValueError(tr("Ziel existiert schon: {0}", row['orig_path']))
+        raise ValueError(tr("Am alten Platz liegt schon eine Datei: {0}", row['orig_path']))
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(src), str(dest))
     db.ex("UPDATE trash SET restored=? WHERE id=?", (db.now_iso(), trash_id))

@@ -177,3 +177,14 @@ async def test_review_summary_fills_cache_when_slow(fake, monkeypatch):
     assert "lädt noch" in s1["error"]
     await asyncio.sleep(0.4)
     assert "movie" in video._lib_cache                               # Abruf lief weiter und hat gefuellt
+
+
+def test_review_failed_row_action_keeps_row(logged_in, fake, monkeypatch):
+    """Review 2026-12-24: scheiterte die Aktion, verschwand die Zeile (als waere der Film entfernt)."""
+    assert "Alien" in logged_in.get("/video?tab=filme").text   # Zwischenspeicher gefuellt
+
+    async def down(self, item_id):
+        raise arr.ArrError("Radarr nicht erreichbar")
+    monkeypatch.setattr(arr.Arr, "search", down)
+    r = logged_in.post("/video/filme/3/search", headers={"HX-Request": "true"})
+    assert 'id="v-3"' in r.text and "Radarr nicht erreichbar" in r.text

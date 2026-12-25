@@ -72,6 +72,18 @@ def test_overview(logged_in):
     assert r.headers["x-frame-options"] == "DENY"
 
 
+def test_overview_mehrere_warnungen(logged_in, monkeypatch):
+    from saugstube import db
+    from saugstube.config import settings
+    monkeypatch.setattr(settings, "radarr_api_key", "r")
+    monkeypatch.setattr(settings, "sonarr_api_key", "s")
+    w = {"ok": True, "detail": "x 7.0", "warn": "Download-Client „AltMount“ ohne Tag „stream“: lädt alles über AltMount"}
+    db.kv_set("connections", {"Radarr": w, "Sonarr": w})
+    r = logged_in.get("/uebersicht")
+    assert r.status_code == 200 and r.text.count("ohne Tag „stream“") >= 2   # beide Chips
+    db.kv_set("connections", {})
+
+
 def test_logout(logged_in):
     r = logged_in.post("/logout", follow_redirects=False)
     assert r.status_code == 303

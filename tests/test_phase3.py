@@ -183,10 +183,13 @@ def test_search_preview(logged_in, monkeypatch, tmp_path):
             return [{"id": "123", "url": "https://api.soundcloud.com/tracks/soundcloud%3Atracks%3A123",
                      "webpage_url": "https://soundcloud.com/kuenstler/titel", "title": "SC", "duration": 50},
                     {"id": "124", "url": "https://evil.example/soundcloud.com/x", "title": "Fremd", "duration": 200}]
-        return [{"id": "dQw4w9WgXcQ", "title": "YT", "duration": 212}, {"id": "kurz", "title": "Ohne", "duration": 1}]
+        return [{"id": "dQw4w9WgXcQ", "title": "YT", "duration": 212}, {"id": "kurz", "title": "Ohne", "duration": 1},
+                {"id": "shortsvid01", "title": "Short", "duration": 35.0}]
     monkeypatch.setattr(ytdlp, "search", search)
     r = logged_in.post("/add/search", data={"q": "milky", "src": "youtube"}, headers={"HX-Request": "true"})
-    assert 'src="/entdecken/hoerprobe/dQw4w9WgXcQ"' in r.text and r.text.count("<audio") == 1
+    assert 'src="/entdecken/hoerprobe/dQw4w9WgXcQ?d=212"' in r.text and r.text.count("<audio") == 2
+    assert 'src="/entdecken/hoerprobe/shortsvid01?d=35"' in r.text
+    assert 'id="aud-add-youtube-dQw4w9WgXcQ"' in r.text                    # stabile id je Titel, nicht je Position
     r = logged_in.post("/add/search", data={"q": "milky", "src": "soundcloud"}, headers={"HX-Request": "true"})
     assert 'src="/add/hoerprobe?u=https%3A%2F%2Fsoundcloud.com%2Fkuenstler%2Ftitel&amp;d=50"' in r.text
     assert r.text.count("<audio") == 1 and 'preload="none"' in r.text      # erst beim Abspielen laden
@@ -203,12 +206,20 @@ def test_search_preview(logged_in, monkeypatch, tmp_path):
     monkeypatch.setattr(ytdlp, "call", call)
     monkeypatch.setattr(discover, "_preview_dir", lambda: tmp_path)
     for bad in ("https://evil.example/x", "http://soundcloud.com/a/b", "https://soundcloud.com.evil.example/a/b",
-                "https://soundcloud.com/", "file:///etc/passwd"):
+                "https://soundcloud.com/", "file:///etc/passwd", "https://soundcloud.com/x/sets/big",
+                "https://soundcloud.com/x/likes", "https://soundcloud.com/x/tracks", "https://soundcloud.com/a/b/c"):
         assert logged_in.get("/add/hoerprobe", params={"u": bad}).status_code == 404, bad
     assert not calls
+    from saugstube import add
+    assert add._soundcloud("https://soundcloud.com/kuenstler/titel/s-AbC12")                 # privater Titel mit Token
     u = "https://soundcloud.com/kuenstler/titel"
     r = logged_in.get("/add/hoerprobe", params={"u": u, "d": "50"})
     assert r.status_code == 200 and r.content == b"audio" and r.headers["content-type"] == "audio/mp4"
     assert calls[0][-1] == u and "*20-50" in calls[0]                       # kurzer Titel: ab 40 % statt ab 40 s
     assert logged_in.get("/add/hoerprobe", params={"u": u}).status_code == 200 and len(calls) == 1   # aus dem Zwischenspeicher
     assert discover.preview_start(None) == 40 and discover.preview_start(300) == 40 and discover.preview_start(10) == 4
+    for bad in (float("nan"), float("inf"), -50, 0):                       # Query-Parameter: kein 500, kein negativer Beginn
+        assert discover.preview_start(bad) == 40, bad
+    assert logged_in.get("/add/hoerprobe", params={"u": u + "2", "d": "nan"}).status_code == 200 and "*40-70" in calls[-1]
+    assert logged_in.get("/entdecken/hoerprobe/shortsvid01", params={"d": "35"}).status_code == 200
+    assert calls[-1][-1].endswith("v=shortsvid01") and "*14-44" in calls[-1]   # YouTube-Short: ab 40 %, nicht hinter dem Ende

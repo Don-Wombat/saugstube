@@ -12,8 +12,9 @@
 <div class="card" id="up-scan" data-anchor style="margin-bottom: var(--gap)">
   <div class="card-head"><h2>{{ _("Upgrade-Scan") }}</h2>
     <span class="pl-actions">
-      {% if n_clean %}<button class="btn small primary" hx-post="/upgrades/replace-clean" hx-target="#up-body" hx-swap="outerHTML"
-        hx-confirm="{{ _('{0} Vorschläge ohne Abweichung ersetzen?', n_clean) }}" title="{{ _('Fingerabdruck passt, Spektrum unauffällig, Länge ±5 s') }}">{{ icon('ok', 14) }}{{ _("Alle {0} ohne Abweichung ersetzen", n_clean) }}</button>{% endif %}
+      {% if n_clean and not clean_started %}<button class="btn small primary" id="up-clean" hx-post="/upgrades/replace-clean" hx-target="#up-body" hx-swap="outerHTML"
+        hx-confirm="{{ _('{0} Vorschläge ohne Abweichung ersetzen?', n_clean) }}" title="{{ _('Fingerabdruck passt, Spektrum unauffällig, Länge ±5 s') }}">{{ icon('ok', 14) }}{{ _("Alle {0} ohne Abweichung ersetzen", n_clean) }}</button>
+      {%- elif clean_started %}{# gerade gedrueckt: Knopf unsichtbar an seinem Platz, Zustand darueber (Ruhe) #}<span class="del-slot"><button class="btn small primary" id="up-clean" disabled>{{ icon('ok', 14) }}{{ _("Alle {0} ohne Abweichung ersetzen", clean_started) }}</button><span class="del-over">{{ state('wait', 'wait', _('werden ersetzt')) }}</span></span>{% endif %}
       {% if n_done %}<button class="btn small quiet" data-clears hx-post="/upgrades/clear-done" hx-target="#up-body" hx-swap="outerHTML"
         title="{{ _('Ersetzte und abgelehnte Kacheln aus der Liste nehmen (bleiben unter „Erledigt“)') }}">{{ icon('close', 14) }}{{ _("{0} Erledigte wegräumen", n_done) }}</button>{% endif %}
       <button class="btn small" hx-post="/upgrades/scan" hx-target="#up-body" hx-swap="outerHTML"{% if scan and scan.running %} disabled{% endif %}
@@ -58,13 +59,13 @@
   </span>
 </div>
 {% endif %}
-<div class="newhint" data-hint-for="up-list" hidden></div>
+<div class="newhint" id="hint-up-list" data-hint-for="up-list" hidden></div>
 <ul class="list up-list" id="up-list" data-hold="{{ _('Vorschlag|Vorschläge') }}">
 {% for u in ready %}
   <li class="card{{ ' just' if just == u.id }}{{ ' done' if u.done }}" id="up-{{ u.id }}" data-anchor>
-    {% if u.status != 'ready' or u.done %}<span class="up-check" aria-hidden="true"></span>{% else %}<input class="up-check" type="checkbox" name="ids" value="{{ u.id }}" id="upc-{{ u.id }}" hx-preserve="true" aria-label="{{ _('{0} – {1} auswählen', u.artist, u.title) }}"{{ ' data-clean' if u.clean }}>{% endif %}
+    {% if u.status != 'ready' or u.done %}<span class="up-check" aria-hidden="true"></span>{% else %}<input class="up-check" type="checkbox" name="ids" value="{{ u.id }}" id="upc-{{ u.id }}" hx-preserve="true" aria-label="{{ _('{0} – {1} auswählen', u.artist or u.channel or '', u.title) }}"{{ ' data-clean' if u.clean }}>{% endif %}
     <div class="grow">
-      <div class="title">{{ u.artist }} – {{ u.title }} <span class="muted small">· {{ u.playlist }}</span></div>
+      <div class="title">{{ u.artist or u.channel or '' }} – {{ u.title }} <span class="muted small">· {{ u.playlist }}</span></div>
       <div class="up-state">{% if u.status == 'replacing' %}<div class="progress indeterminate" role="progressbar" aria-label="{{ _('Wird ersetzt') }}"><span></span></div>{% endif %}</div>
       <div class="up-compare">
         <div><span class="fld-label">{{ _("Jetzt") }}</span><span class="qcell">{{ qstrand(u.old_level) }}<span class="m">{{ u.old_label }}</span></span>
@@ -104,7 +105,7 @@
 <div class="card" style="margin-top: var(--gap)">
   <div class="card-head"><h2>{{ _("Kandidaten laden") }}</h2>{{ info(_('Geladen wird das ganze Release; danach sucht Saugstube den Titel darin und prüft Fassung und Qualität. Verworfene bleiben 15 Minuten mit Grund hier stehen, danach unter „Erledigt“; der nächste Kandidat wird sofort gesucht.')) }}</div>
   <ul class="list" id="upl-list" data-hold="{{ _('Kandidat|Kandidaten') }}" data-hold-show-new>{% for u in loading %}
-    <li id="upl-{{ u.id }}" data-anchor{% if u.done %} class="done"{% endif %}><div class="grow"><div class="title">{{ u.artist }} – {{ u.title }}</div>
+    <li id="upl-{{ u.id }}" data-anchor{% if u.done %} class="done"{% endif %}><div class="grow"><div class="title">{{ u.artist or u.channel or '' }} – {{ u.title }}</div>
       <div class="progress{{ ' indeterminate' if not u.done and u.progress is none }}{{ ' idle' if u.done }}"><span style="width: {{ ((u.progress or 0) * 100)|round|int if not u.done else 0 }}%"></span></div>
       <div class="progress-meta"><span>{{ u.release }}</span><span>{% if u.done %}{{ state('warn', 'warn', _('verworfen: {0}', u.message|st or '') if u.status == 'nomatch' else _('fehlgeschlagen: {0}', u.message or '')) }}{% else %}{{ u.dl_message or '' }}{% endif %}</span></div></div></li>
   {% endfor %}</ul>
@@ -127,7 +128,7 @@
 <details class="card fold" data-dk="up-recent" style="margin-top: var(--gap)">
   <summary><h2>{{ _("Erledigt") }}</h2><span class="muted small">{{ recent|length }}</span></summary>
   <ul class="list">{% for u in recent %}
-    <li id="upr-{{ u.id }}" data-anchor{% if just == u.id %} class="just"{% endif %}><div class="grow"><div class="detail">{{ u.artist }} – {{ u.title }}</div>
+    <li id="upr-{{ u.id }}" data-anchor{% if just == u.id %} class="just"{% endif %}><div class="grow"><div class="detail">{{ u.artist or u.channel or '' }} – {{ u.title }}</div>
       <div class="detail muted">{{ {'replaced': _('ersetzt'), 'rejected': _('abgelehnt'), 'never': _('nie mehr'), 'nomatch': _('nicht im Release'), 'failed': _('fehlgeschlagen'), 'undone': _('rückgängig gemacht')}[u.status] }} · {{ u.release }}{% if u.message and u.status in ('nomatch', 'failed', 'undone') %} · {{ u.message|st }}{% endif %}</div>
       {% if just == u.id and row_flash %}<div class="note small up-row-note {{ row_flash[1] }}">{{ row_flash[0] }}</div>{% endif %}</div>
       <span class="pl-actions">{% if u.undo %}{{ undo_btn(u) }}

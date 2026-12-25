@@ -52,7 +52,7 @@
         <td><div class="t"><a href="{{ r.page or r.url }}" target="_blank" rel="noopener noreferrer">{{ r.title }}</a></div></td>
         <td class="opt a">{{ r.channel }}</td>
         <td class="num">{{ r.duration|dur }}</td>
-        <td class="add-audio">{% if r.preview %}<audio controls preload="none" src="{{ r.preview }}" id="aud-add-{{ loop.index }}" aria-label="{{ _('Hörprobe (30 s): {0}', r.title) }}"></audio>{% endif %}</td>
+        <td class="add-audio">{% if r.preview %}<audio controls preload="none" src="{{ r.preview }}" id="aud-add-{{ src }}-{{ r.id }}" aria-label="{{ _('Hörprobe (30 s): {0}', r.title) }}"></audio>{% endif %}</td>
         <td><form hx-post="/add/media" hx-target="this" hx-swap="outerHTML">
           <input type="hidden" name="url" value="{{ r.url }}"><input type="hidden" name="pl" value="{{ pl or '' }}">
           <button class="btn small">{{ icon('plus', 14) }}{{ _("Hinzufügen") }}</button>

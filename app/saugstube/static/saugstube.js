@@ -6,6 +6,12 @@
 const T = (text, ...args) => ((window.SAUG_T || {})[text] || text).replace(/\{(\d+)\}/g, (m, i) => (args[i] !== undefined ? args[i] : m));
 (function () {
   "use strict";
+  // Knoepfe mit laufender Anfrage. Das automatische Nachladen (unten) laesst Bereiche, in denen einer davon steht, in Ruhe und
+  // holt es nach Ende der Anfrage nach: sonst nahm der Morph Spinner und optimistischen Zustand weg, der Knopf wirkte wieder
+  // frei und ein zweiter Klick schickte die Aktion doppelt (Review 2026-12-24).
+  const busy = new Set();
+  const idle = (b) => { if (busy.delete(b)) document.dispatchEvent(new CustomEvent("saug:idle")); };
+  window.saugBusyIn = (el) => { for (const b of busy) { if (!b.isConnected) busy.delete(b); else if (el.contains(b)) return true; } return false; };
   function button(e) {
     const el = e.detail.elt;
     if (!el || !el.matches) return null;
@@ -23,6 +29,7 @@ const T = (text, ...args) => ((window.SAUG_T || {})[text] || text).replace(/\{(\
     b.classList.add("busy");
     b.setAttribute("aria-busy", "true");
     e.detail.elt._saugBtn = b;
+    busy.add(b);
   });
   // Sperre bei JEDEM Ende der Anfrage loesen (auch Abbruch, Zeitueberschreitung, Netzfehler), spaetestens nach 30 s:
   // eine haengende Sperre machte Knoepfe dauerhaft taub
@@ -33,7 +40,9 @@ const T = (text, ...args) => ((window.SAUG_T || {})[text] || text).replace(/\{(\
     clearTimeout(b._saugTimer);
     b.classList.remove("busy");
     b.removeAttribute("aria-busy");
-    if (e.type !== "htmx:afterRequest" || e.detail.failed || e.detail.successful === false) {
+    setTimeout(() => idle(b));   // nach dem Einsetzen der Antwort (afterRequest kommt vor dem Swap)
+    // Netzfehler/Abbruch/Zeitueberschreitung: htmx 2 sendet erst afterRequest mit detail.error (ohne successful/failed)
+    if (e.type !== "htmx:afterRequest" || e.detail.error || e.detail.failed || e.detail.successful === false) {
       const xhr = e.detail.xhr;
       if (b.isConnected) {
         b.classList.add("failed");
@@ -45,7 +54,7 @@ const T = (text, ...args) => ((window.SAUG_T || {})[text] || text).replace(/\{(\
   for (const ev of ["htmx:afterRequest", "htmx:sendAbort", "htmx:sendError", "htmx:timeout", "htmx:responseError"]) document.addEventListener(ev, release);
   document.addEventListener("htmx:beforeSend", (e) => {
     const b = e.detail.elt && e.detail.elt._saugBtn;
-    if (b) { clearTimeout(b._saugTimer); b._saugTimer = setTimeout(() => { b.classList.remove("busy"); b.removeAttribute("aria-busy"); }, 30000); }
+    if (b) { clearTimeout(b._saugTimer); b._saugTimer = setTimeout(() => { b.classList.remove("busy"); b.removeAttribute("aria-busy"); idle(b); }, 30000); }
   });
   // Doppelklick waehrend der Anfrage ignorieren
   document.addEventListener("click", (e) => {
@@ -114,9 +123,19 @@ window.Saug = (function () {
     for (const el of els) {
       if (els.some((o) => o !== el && o.contains(el))) continue;   // der umgebende Bereich bringt diesen mit
       if (paused(el)) continue;                                      // Live-Haekchen aus (z. B. Logs)
+      if (busyIn(el)) { afterBusy(el); continue; }                   // Klick-Anfrage darin laeuft: danach nachholen
       htmx.trigger(el, "saug:refresh");
     }
   }
+  // Bereiche mit laufender Klick-Anfrage (window.saugBusyIn, oben): ihre Themen nach dem Ende der Anfrage neu einplanen
+  const busyIn = (el) => !!window.saugBusyIn && window.saugBusyIn(el);
+  const waitingTopics = new Set();
+  const afterBusy = (el) => el.getAttribute("data-topic").split(/\s+/).forEach((x) => waitingTopics.add(x));
+  document.addEventListener("saug:idle", () => {
+    const topics = [...waitingTopics];
+    waitingTopics.clear();
+    topics.forEach(schedule);   // schedule/flush beachten weiter die Ruhezeit nach der Bedienung und pruefen erneut
+  });
   // Live-Haekchen (data-live-for="<id>"): aus = der Bereich laedt sich nicht selbst nach; Wahl im Browser gemerkt
   const liveKey = (id) => "saug-live-" + location.pathname + "-" + id;
   function paused(el) {
@@ -164,7 +183,7 @@ window.Saug = (function () {
     if (!topics || document.hidden) { stopPolling(); return; }
     if (!window.EventSource) { startPolling(); return; }
     es = new EventSource("/events?t=" + encodeURIComponent(topics));
-    downSince = Date.now();
+    if (!downSince) downSince = Date.now();   // beim Neuverbinden nach Ausfall nicht zuruecksetzen, sonst nie Takt-Nachladen
     es.addEventListener("open", () => {
       const wasDown = pollTimer || downSince && Date.now() - downSince > 4000;
       downSince = 0;
@@ -328,6 +347,13 @@ window.Saug = (function () {
       target.getAttribute("data-topic").split(/\s+/).forEach(schedule);
       return;
     }
+    // Nachladen kam an, waehrend ein Knopf darin noch auf seine Antwort wartet (Anfrage lief schon vor dem Klick los)
+    const trig = e.detail.requestConfig && e.detail.requestConfig.triggeringEvent;
+    if (verb === "get" && trig && trig.type === "saug:refresh" && target && target.hasAttribute && target.hasAttribute("data-topic") && busyIn(target)) {
+      e.detail.shouldSwap = false;
+      afterBusy(target);
+      return;
+    }
     if (verb === "get" && target && target.id && typeof html === "string") {
       if (last.get(target.id) === html) { e.detail.shouldSwap = false; return; }
       last.set(target.id, html);
@@ -486,6 +512,8 @@ window.Saug = (function () {
       touched.add(list);
     });
     touched.forEach(updateHint);
+    // Zeilenbegrenzung (data-scroll-rows, app.js) setzt ein style, das der Morph entfernt; afterSettle kommt hier nicht
+    if (window.fitScrollRows) [now, ...now.querySelectorAll("[data-scroll-rows]")].forEach((el) => { if (el.dataset.scrollRows) window.fitScrollRows(el); });
     pinAll();
     if (!keep(a) && before) {
       if (window.__saugAudit) window.__saugAudit("zuruecksetzen " + t.id + " tile=" + tileId);   // Messpunkt fuer .audit/refresh-audit.js
@@ -538,6 +566,10 @@ window.Saug = (function () {
   const pinCards = (g) => [...g.children].filter((c) => !c.hidden && c.getClientRects().length);
   function pinLayout(g, force) {
     const cards = pinCards(g);
+    // Karten mit .span-all (Suche auf /add und /video) gehen ueber alle Spalten; sie zaehlen nicht fuer Spaltenzahl und Verteilung.
+    // Frueher als Inline-Stil grid-column: 1 / -1, den diese Funktion ueberschrieb (Review 2026-12-24)
+    const full = (c) => c.classList.contains("span-all");
+    const flow = cards.filter((c) => !full(c));
     const fit = Math.max(1, Math.floor((g.clientWidth + PIN_GAP) / (PIN_MIN + PIN_GAP)));
     g._pinCol = g._pinCol || new WeakMap();
     const carried = !g._pinK && g.id && pinCarry.get(g.id);
@@ -546,19 +578,19 @@ window.Saug = (function () {
       if (!force && carried.fit === fit) { g._pinFit = fit; g._pinK = carried.k; g._pinColId = carried.cols; g.setAttribute("data-cols", String(carried.k)); }
     }
     const known = (c) => g._pinCol.has(c) || (c.id && g._pinColId && g._pinColId.has(c.id));
-    if (force || g._pinFit !== fit || !cards.some(known)) {
+    if (force || g._pinFit !== fit || (flow.length && !flow.some(known))) {
       // neu verteilen: Hoehen bei voller Spaltenzahl messen, Spaltenzahl waehlen, der Reihe nach auf Spalten aufteilen
       g._pinFit = fit;
-      g.setAttribute("data-cols", String(Math.max(1, Math.min(fit, cards.length))));
-      cards.forEach((c) => { c.style.gridColumn = "1"; c.style.gridRow = "1 / span 1"; });
-      const k = cards.length < 2 ? 1 : pinCols(cards.map((c) => c.offsetHeight + PIN_GAP), fit);
+      g.setAttribute("data-cols", String(Math.max(1, Math.min(fit, flow.length))));
+      flow.forEach((c) => { c.style.gridColumn = "1"; c.style.gridRow = "1 / span 1"; });
+      const k = flow.length < 2 ? 1 : pinCols(flow.map((c) => c.offsetHeight + PIN_GAP), fit);
       g.setAttribute("data-cols", String(k));
-      const hs = cards.map((c) => c.offsetHeight + PIN_GAP);   // bei k Spalten (breiter) neu gemessen
+      const hs = flow.map((c) => c.offsetHeight + PIN_GAP);   // bei k Spalten (breiter) neu gemessen
       const cap = hs.length ? pinGroups(hs, k).cap : 0;
       let col = 0, cur = 0;
       g._pinCol = new WeakMap();
       g._pinColId = new Map();   // auch ueber die id: ein beim Morphen neu eingesetztes Element behaelt seine Spalte
-      cards.forEach((c, i) => {
+      flow.forEach((c, i) => {
         if (cur > 0 && cur + hs[i] > cap && col < k - 1) { col++; cur = 0; }
         cur += hs[i];
         g._pinCol.set(c, col);
@@ -568,6 +600,14 @@ window.Saug = (function () {
     }
     const k = g._pinK || 1, tops = new Array(k).fill(0);
     for (const c of cards) {
+      if (full(c)) {   // unter allem, was davor steht, ueber alle Spalten; danach beginnen alle Spalten unter ihr
+        const top = Math.max(...tops), h = Math.max(1, Math.ceil(c.offsetHeight));
+        c.style.gridColumn = "1 / -1";
+        c.style.gridRow = `${top + 1} / span ${h}`;
+        tops.fill(top + h + PIN_GAP);
+        if (pinRO && !c._pinObserved) { c._pinObserved = true; pinRO.observe(c); }
+        continue;
+      }
       let col = g._pinCol.get(c);
       if (col === undefined && c.id && g._pinColId) col = g._pinColId.get(c.id);
       if (col === undefined || col >= k) col = tops.indexOf(Math.min(...tops));   // neue Karte: kuerzeste Spalte
@@ -634,13 +674,14 @@ window.Saug = (function () {
   function settle(e) {
     const b = e.detail && e.detail.elt;
     if (!b || !b._saugUndo) return;
-    const failed = e.type !== "htmx:afterRequest" || e.detail.failed || e.detail.successful === false;
+    const failed = e.type !== "htmx:afterRequest" || e.detail.error || e.detail.failed || e.detail.successful === false;
     if (failed) b._saugUndo.forEach((f) => f());
     b._saugUndo = null;
   }
   for (const ev of ["htmx:afterRequest", "htmx:sendAbort", "htmx:sendError", "htmx:timeout", "htmx:responseError"]) document.addEventListener(ev, settle);
 
-  return { schedule, connect, pageTopics };
+  // forget: gemerkte Antwort eines Bereichs verwerfen (sein Inhalt wurde von Hand ersetzt, z. B. Platzhalter "wird geladen")
+  return { schedule, connect, pageTopics, forget: (id) => last.delete(id) };
 })();
 
 // Ersetzen bedeutet, dass die Hoerproben dieser Kachel gleich verschwinden: vorher anhalten
@@ -745,6 +786,7 @@ document.addEventListener("click", (e) => {
     opener = e.detail.elt;
     p.querySelectorAll("audio").forEach((a) => a.pause());
     t.innerHTML = '<div class="dd"><div class="dd-head"><h2>' + T("Details") + '</h2></div><p class="muted small">' + T("wird geladen …") + '</p></div>';
+    window.Saug.forget("disc-detail");   // sonst verwirft beforeSwap die gleiche Antwort (zweites Oeffnen derselben Kachel) und der Platzhalter bliebe
     p.hidden = false;
   });
   document.addEventListener("htmx:afterSwap", (e) => {

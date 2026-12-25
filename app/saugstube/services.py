@@ -18,6 +18,13 @@ class ServiceError(RuntimeError):
     pass
 
 
+def _check_status(r: httpx.Response, who: str) -> None:
+    """Statt raise_for_status: dessen Text enthaelt die volle URL samt apikey/Token und landete so in Meldungen,
+    Ereignislog und /api/downloads."""
+    if not r.is_success:
+        raise ServiceError(f"{who}: HTTP {r.status_code}")
+
+
 # --- Navidrome (Subsonic-API, Token-Anmeldung; native API nur fuer Playlist-Pfade) -----------
 class Navidrome:
     def __init__(self, url: str | None = None, user: str | None = None, password: str | None = None) -> None:
@@ -38,7 +45,7 @@ class Navidrome:
     async def call(self, method: str, **params) -> dict:
         async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             r = await c.get(f"{self.url}/rest/{method}", params=self._params(**params))
-        r.raise_for_status()
+        _check_status(r, f"Navidrome {method}")
         body = r.json().get("subsonic-response", {})
         if body.get("status") != "ok":
             raise ServiceError(f"Navidrome {method}: {body.get('error', {}).get('message', tr('Fehler'))}")
@@ -199,7 +206,7 @@ async def _sab(mode: str, **params) -> dict:
     async with httpx.AsyncClient(timeout=TIMEOUT) as c:
         r = await c.get(f"{settings.sabnzbd_url.rstrip('/')}/api",
                         params={"mode": mode, "output": "json", "apikey": settings.sabnzbd_api_key, **params})
-    r.raise_for_status()
+    _check_status(r, "SABnzbd")
     body = r.json()
     if isinstance(body, dict) and body.get("error"):
         raise ServiceError(f"SABnzbd: {body['error']}")
@@ -226,7 +233,7 @@ async def sab_add_file(path, name: str) -> str:
                          params={"mode": "addfile", "output": "json", "apikey": settings.sabnzbd_api_key, "cat": settings.sabnzbd_category,
                                  "nzbname": name[:200]},
                          files={"name": (Path(path).name, data, "application/x-nzb")})
-    r.raise_for_status()
+    _check_status(r, "SABnzbd")
     body = r.json()
     if isinstance(body, dict) and body.get("error"):
         raise ServiceError(f"SABnzbd: {body['error']}")
@@ -283,7 +290,7 @@ async def _check_sabnzbd() -> str:
         raise ServiceError(tr("SABNZBD_API_KEY fehlt"))
     async with httpx.AsyncClient(timeout=TIMEOUT) as c:
         r = await c.get(f"{settings.sabnzbd_url.rstrip('/')}/api", params={"mode": "get_cats", "output": "json", "apikey": settings.sabnzbd_api_key})
-    r.raise_for_status()
+    _check_status(r, "SABnzbd")
     body = r.json()
     if body.get("error"):
         raise ServiceError(str(body["error"]))
@@ -292,15 +299,22 @@ async def _check_sabnzbd() -> str:
     return tr("Kategorie {0} vorhanden", settings.sabnzbd_category)
 
 
-async def _check_arr(kind: str) -> str:
+async def _check_arr(kind: str) -> str | dict:
+    """Erreichbarkeit, dazu die AltMount-Zuordnung (Tag "stream"): Fehlt sie, erreichbar mit Warnung statt Fehler."""
     from . import arr
     a = arr.get(kind)
     if not a.configured:
         raise ServiceError(tr("{0}: API-Key fehlt", a.name))
     try:
-        return f"{a.name} {await a.status()}"
+        detail = f"{a.name} {await a.status()}"
     except arr.ArrError as e:
         raise ServiceError(str(e)) from None
+    try:
+        warn = await a.stream_problems(settings.stream_tag)
+    except arr.ArrError as e:
+        log.warning("%s: AltMount-Zuordnung nicht prüfbar: %s", a.name, e)
+        return {"detail": detail, "warn": None}   # unbekannt: check_all behaelt den letzten Stand
+    return {"detail": detail, "warn": " · ".join(warn)} if warn else detail
 
 
 async def _check_jellyfin() -> str:
@@ -365,19 +379,27 @@ def _checks() -> dict:
 
 async def check_all() -> dict:
     result = {}
+    old = db.kv_get("connections") or {}
     for name, fn in _checks().items():
         try:
-            result[name] = {"ok": True, "detail": await fn()}
-        except (httpx.HTTPError, ServiceError, ValueError, KeyError) as e:
+            v = await fn()   # Text, oder {"detail", "warn"}: erreichbar, aber falsch eingerichtet (z. B. AltMount ohne Tag)
+            r = {"ok": True, **(v if isinstance(v, dict) else {"detail": v})}
+            if "warn" in r and r["warn"] is None:   # Einrichtung diesmal nicht pruefbar: weder Entwarnung noch neue Warnung
+                r["warn"] = (old.get(name) or {}).get("warn", "")
+            result[name] = r
+        except Exception as e:   # noqa: BLE001  eine unerwartete Antwort (None.get ...) darf die anderen Pruefungen nicht abbrechen
+            if not isinstance(e, (httpx.HTTPError, ServiceError, ValueError, KeyError)):
+                log.warning("Verbindungsprüfung %s: %r", name, e)
             msg = str(e) or type(e).__name__
             if isinstance(e, httpx.ConnectError):
                 msg = tr("nicht erreichbar")
             result[name] = {"ok": False, "detail": msg[:200]}
-    old = db.kv_get("connections") or {}
     configured = {c["name"] for c in settings.connections() if c["ok"]}
     for name, r in result.items():
         if (old.get(name) or {}).get("ok") != r["ok"] and (r["ok"] or name in configured):   # "fehlt in .env" ist kein Ereignis
             db.event("verbindung", f"{name}: {tr('erreichbar') if r['ok'] else r['detail']}", "info" if r["ok"] else "warn")
+        if r["ok"] and (old.get(name) or {}).get("warn", "") != r.get("warn", ""):
+            db.event("verbindung", f"{name}: {r.get('warn') or tr('Einrichtung wieder in Ordnung')}", "warn" if r.get("warn") else "info")
     db.kv_set("connections", {**result, "_checked": db.now_iso()})
     return result
 
@@ -386,7 +408,10 @@ async def _job(ctx: scheduler.Ctx) -> str:
     r = await check_all()
     configured = {c["name"] for c in settings.connections() if c["ok"]}
     bad = [n for n, v in r.items() if not v["ok"] and n in configured]   # nicht eingerichtete zeigt die Uebersicht als "fehlt"
-    return (tr("alle erreichbar") if configured else tr("nichts eingerichtet")) if not bad else "Probleme: " + ", ".join(f"{n} ({r[n]['detail']})" for n in bad)
+    warn = [n for n, v in r.items() if v["ok"] and v.get("warn")]
+    if bad or warn:
+        return "Probleme: " + ", ".join([f"{n} ({r[n]['detail']})" for n in bad] + [f"{n} ({r[n]['warn']})" for n in warn])
+    return tr("alle erreichbar") if configured else tr("nichts eingerichtet")
 
 
 scheduler.register(scheduler.Job("verbindungen", "Verbindungen prüfen", _job, every=3600, at_start=True))

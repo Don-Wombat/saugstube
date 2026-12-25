@@ -100,19 +100,27 @@ async def add_search(request: Request):
 
 # --- Hörprobe in der Suche: 30 s, wie unter Entdecken › Musik (gleicher Zwischenspeicher, erst beim Abspielen geladen) ----
 SOUNDCLOUD_HOSTS = {"soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"}
+# Listen-Seiten eines Kontos (/<konto>/sets, /<konto>/likes …): yt-dlp liefe dort durch alle Titel, --no-playlist hilft nicht
+SOUNDCLOUD_LISTS = {"sets", "likes", "tracks", "reposts", "albums", "popular-tracks", "followers", "following",
+                    "comments", "spotlight", "toptracks"}
 
 
 def _soundcloud(url: str) -> bool:
-    """Only SoundCloud track pages: the preview route passes the address to yt-dlp, so nothing else may get through."""
+    """Nur einzelne SoundCloud-Titel (/<konto>/<titel>, privat mit /s-<token>): die Route gibt die Adresse an yt-dlp
+    weiter, also darf nichts anderes durch, auch keine Sets oder Like-Listen."""
     u = urlparse(url or "")
-    return u.scheme == "https" and (u.hostname or "") in SOUNDCLOUD_HOSTS and u.path.count("/") >= 2
+    if u.scheme != "https" or (u.hostname or "") not in SOUNDCLOUD_HOSTS:
+        return False
+    parts = [s for s in u.path.split("/") if s]
+    return (len(parts) == 2 or (len(parts) == 3 and parts[2].startswith("s-"))) and parts[1] not in SOUNDCLOUD_LISTS
 
 
 def preview_url(src: str, vid, url: str, duration) -> str | None:
+    d = f"d={int(duration)}" if isinstance(duration, (int, float)) and 0 < duration < 86400 else ""
     if src == "youtube" and vid and ytmusic.VIDEO_ID.match(str(vid)):
-        return f"/entdecken/hoerprobe/{vid}"
+        return f"/entdecken/hoerprobe/{vid}" + (f"?{d}" if d else "")   # kurze Titel (Shorts) ab 40 % statt ab 40 s
     if src == "soundcloud" and _soundcloud(url):
-        return f"/add/hoerprobe?u={quote(url, safe='')}" + (f"&d={int(duration)}" if duration else "")
+        return f"/add/hoerprobe?u={quote(url, safe='')}" + (f"&{d}" if d else "")
     return None
 
 

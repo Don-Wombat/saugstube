@@ -126,6 +126,44 @@ async def test_list_error_and_shrink_guard(env):
     assert db.one("SELECT COUNT(*) n FROM tracks WHERE playlist_id=? AND status='ok'", (pl["id"],))["n"] == 30
 
 
+async def test_shrink_guard_haelt_ueber_mehrere_laeufe(env):
+    """Review 2026-12-24: zwei kurze Laeufe hintereinander raeumen nicht auf (Massstab bleibt), erst nach Uebernahme."""
+    fake, music = env
+    pl = _pl("S4")
+    get = lambda: db.one("SELECT * FROM playlists WHERE id=?", (pl["id"],))
+    fake.entries = [E(f"u{i}") for i in range(30)]
+    await sync.sync_playlist(get(), scheduler.Ctx("sync"))
+    fake.entries = [E(f"u{i}") for i in range(5)]
+    n0 = (db.recent_events(1) or [{"id": 0}])[0]["id"]
+    for _ in range(2):
+        st = await sync.sync_playlist(get(), scheduler.Ctx("sync"))
+        assert st["removed"] == 0 and get()["entries"] == 30
+    assert sync.shrink_hold(pl["id"])["n"] == 5
+    warn = [e for e in db.q("SELECT text FROM events WHERE id>?", (n0,)) if "Aufräumen ausgesetzt" in e["text"]]
+    assert len(warn) == 1   # Ereignis nur beim ersten Mal
+    sync.shrink_accept(pl["id"])
+    assert get()["entries"] == 5 and sync.shrink_hold(pl["id"]) is None
+    st = await sync.sync_playlist(get(), scheduler.Ctx("sync"))
+    assert st["removed"] == 25
+    assert db.one("SELECT COUNT(*) n FROM tracks WHERE playlist_id=? AND status='ok'", (pl["id"],))["n"] == 5
+
+
+async def test_shrink_guard_normaler_lauf_hebt_auf(env):
+    fake, music = env
+    pl = _pl("S5")
+    get = lambda: db.one("SELECT * FROM playlists WHERE id=?", (pl["id"],))
+    fake.entries = [E(f"v{i}") for i in range(30)]
+    await sync.sync_playlist(get(), scheduler.Ctx("sync"))
+    fake.entries = [E("v0")]
+    await sync.sync_playlist(get(), scheduler.Ctx("sync"))
+    assert sync.shrink_hold(pl["id"])
+    fake.entries = [E(f"v{i}") for i in range(29)]   # Konto wieder da, ein Titel echt entfernt
+    st = await sync.sync_playlist(get(), scheduler.Ctx("sync"))
+    assert st["removed"] == 1 and sync.shrink_hold(pl["id"]) is None and get()["entries"] == 29
+    with pytest.raises(ValueError):
+        sync.shrink_accept(pl["id"])
+
+
 async def test_review_deleted_stays_deleted(env):
     """Von Hand entfernter Quell-Titel faellt kurz aus der Quelle und kommt zurueck: kein Neu-Download."""
     fake, music = env
@@ -139,3 +177,20 @@ async def test_review_deleted_stays_deleted(env):
     fake.downloads.clear()
     await sync.sync_playlist(db.one("SELECT * FROM playlists WHERE id=?", (pl["id"],)), scheduler.Ctx("sync"))
     assert fake.downloads == [] and db.one("SELECT status FROM tracks WHERE source_id='k1'")["status"] == "deleted"
+
+
+async def test_partial_list_keeps_tracks(env, monkeypatch):
+    """yt-dlp endete mit Fehler (Teilantwort): fehlende Titel nicht als entfernt werten, nichts in den Papierkorb."""
+    fake, music = env
+    pl = _pl("S4")
+    fake.entries = [E("p1"), E("p2"), E("p3")]
+    await sync.sync_playlist(pl, scheduler.Ctx("sync"))
+
+    async def partial(url):
+        out = ytdlp.Entries([E("p1"), E("p2")])
+        out.partial = "HTTP Error 502"
+        return out, 0
+    monkeypatch.setattr(ytdlp, "list_top", partial)
+    st = await sync.sync_playlist(db.one("SELECT * FROM playlists WHERE id=?", (pl["id"],)), scheduler.Ctx("sync"))
+    assert st["removed"] == 0
+    assert db.one("SELECT COUNT(*) n FROM tracks WHERE playlist_id=? AND status='ok'", (pl["id"],))["n"] == 3

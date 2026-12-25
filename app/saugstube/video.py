@@ -214,8 +214,14 @@ async def _row_action(request: Request, tab: str, item_id: int, action):
         ok = True
     except arr.ArrError as e:
         text, ok = str(e), False
-    _forget(kind)
-    items = await library(kind, fresh=True) if ok else []
+    # Fehlschlag: Zeile aus dem Zwischenspeicher mit Warnung an ihrem Platz lassen (sie ist ja noch da), nicht entfernen
+    cached = _lib_cache.get(kind)
+    if ok:
+        _forget(kind)
+    try:
+        items = await library(kind, fresh=True) if ok else (cached[1] if cached else [])
+    except arr.ArrError as e:   # Aktion lief, nur die Liste kam nicht: Bestaetigung statt Fehlerseite
+        items, text = [], tr("{0} (Liste nicht neu lesbar: {1})", text, e)
     item = next((x for x in items if x["id"] == item_id), None)
     if item is None:   # entfernt (oder nicht mehr da): die Zeile wird zur Bestaetigung
         return render(request, "_video_gone.html", ok=ok, text=text)

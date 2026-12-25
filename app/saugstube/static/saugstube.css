@@ -18,6 +18,8 @@
 @keyframes saug-spin { to { transform: rotate(360deg); } }
 .just { animation: saug-just 2.6s ease-out; }
 @keyframes saug-just { 0% { background-color: rgba(63, 143, 238, .26); } 100% { background-color: transparent; } }
+#sys-conn .status { white-space: normal; max-width: 100%; overflow-wrap: break-word; }   /* lange Warnungen (AltMount-Zuordnung) umbrechen statt ueber die Karte */
+#sys-conn .status .ic { flex: none; }
 .note { font: 500 12px var(--mono); color: var(--green); white-space: nowrap; }
 .note.warn { color: var(--warn); }
 .up-row-note { white-space: normal; }
@@ -74,6 +76,7 @@
 .pl-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; min-width: 0; }   /* flex item of the li: lets long links without a break point wrap */
 .pl-row .grow { flex: 1 1 260px; min-width: 0; }
 .pl-row .url { font: 400 12px var(--mono); color: var(--text-3); overflow-wrap: anywhere; }
+.shrink-hold { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }   /* Notbremse: Hinweis + Uebernehmen */
 .pl-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pl-actions form { display: flex; gap: 6px; align-items: center; }
 .pl-actions input.inp { width: 150px; min-height: 30px; padding: 4px 8px; font-size: 13px; }
@@ -229,6 +232,7 @@ tr.trash-done > td:not(.trash-act, .ti), tr.trash-done > td.ti > .t { opacity: .
    Ohne JS (oder bis es gerechnet hat) wie .grid.pack: CSS-Spalten. Mit data-cols: Raster aus 1-px-Zeilen, Lage je Kachel inline. */
 .grid.pin { display: block; column-width: 340px; column-gap: var(--gap); }
 .grid.pin > * { break-inside: avoid; margin: 0 0 var(--gap); }
+.grid.pin > .span-all { column-span: all; }   /* ueber alle Spalten (ohne JS); mit JS setzt pinLayout grid-column 1 / -1 */
 .grid.pin[data-cols] { display: grid; grid-auto-rows: 1px; row-gap: 0; column-gap: var(--gap); align-items: start; columns: auto; }
 .grid.pin[data-cols] > * { margin: 0; }
 .grid.pin[data-cols="1"] { grid-template-columns: minmax(0, 1fr); }
@@ -296,7 +300,9 @@ tr.trash-done > td:not(.trash-act, .ti), tr.trash-done > td.ti > .t { opacity: .
    Farbe bringen nur die Cover; Status als Marke auf dem Cover (gruen vorhanden, blau laedt, gelb in Radarr/Sonarr). */
 .disc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: var(--gap); }
 .disc-head h1 { margin: 0; }
-.disc-stand { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.disc-stand { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+/* Rueckmeldung in eigener Zeile darunter: hinten angehaengt schob sie den rechtsbuendigen Knopf nach links (Klick-Audit) */
+.disc-stand > .note { flex: 1 0 100%; text-align: right; white-space: normal; }
 .disc-when { font: 12px var(--mono); color: var(--text-3); display: inline-flex; align-items: center; gap: 6px; }
 .dspot { position: relative; display: grid; align-items: end; min-height: 260px; border: 1px solid var(--line); background: var(--surface);
   overflow: hidden; margin-bottom: calc(var(--gap) * 1.5); }
@@ -378,7 +384,8 @@ tr.trash-done > td:not(.trash-act, .ti), tr.trash-done > td.ti > .t { opacity: .
 .dd-lbl > .off, .dd-hide .note.off { visibility: hidden; }   /* Platz bleibt: Knopf und Zeile springen beim Umschalten nicht */
 .dd .vstage { border: 1px solid var(--line); padding: 8px 10px; }
 @media (max-width: 700px) {   /* Handy: Detail als Blatt von unten, schmalere Kacheln */
-  .disc-stand { margin-left: 0; }
+  .disc-stand { margin-left: 0; justify-content: flex-start; }
+  .disc-stand > .note { text-align: left; }
   .dspot { min-height: 300px; }
   .dspot-txt { max-width: none; background: linear-gradient(0deg, rgba(8, 11, 17, .96) 55%, rgba(8, 11, 17, 0)); padding: 40px 14px 14px; }
   .dspot.sq { grid-template-columns: minmax(0, 1fr) 96px; min-height: 0; }

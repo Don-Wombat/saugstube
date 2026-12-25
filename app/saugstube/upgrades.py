@@ -334,6 +334,10 @@ async def scan(ctx: scheduler.Ctx) -> str:
             if staging_bytes() >= limit:
                 return tr("{0} geprüft, {1} Kandidaten geladen; Staging voll ({2:g} GB), Rest beim nächsten Lauf", i, started, settings.upgrade_staging_gb)
             ctx.progress(i / len(rows), tr("{0}/{1} · {2} – {3} · {4} gefunden", i + 1, len(rows), t['artist'] or t['channel'] or '', t['title'] or '', found))
+            # Liste stammt vom Laufbeginn: inzwischen offener Vorschlag (Album-Mitnahme, Download fertig) oder Titel entfernt
+            t = db.one(candidates_sql() + " AND t.id=?", (t["id"],))
+            if not t:
+                continue
             # Lidarr hat den Song schon als Datei: Lidarr haelt ihn in der Qualitaet seines Profils, keine eigene Suche
             album = await lidarr_lib.album_of(t["artist"] or t["channel"] or "", t["title"] or "")
             if album:
@@ -372,10 +376,12 @@ async def retry_track(track_id: int) -> None:
     den naechsten Tageslauf zu warten. Hoechstens RETRY_PER_DAY Versuche je Titel und Tag."""
     since = db.iso(datetime.now(timezone.utc) - timedelta(days=1))
     n = db.one("SELECT COUNT(*) AS n FROM upgrades WHERE track_id=? AND status IN ('failed','nomatch') AND created > ?", (track_id, since))["n"]
-    t = db.one(candidates_sql() + " AND t.id=?", (track_id,))
-    if not t or n >= RETRY_PER_DAY or not settings.prowlarr_api_key:
+    if n >= RETRY_PER_DAY or not settings.prowlarr_api_key:
         return
     async with _search_lock:
+        t = db.one(candidates_sql() + " AND t.id=?", (track_id,))   # erst unter dem Lock: ein laufender Scan kann ihn bedient haben
+        if not t:
+            return
         r = await search_track(t, fallback_ok=True)
     if not r["note"].startswith(FAILED):
         _note(track_id, r["note"])
@@ -510,14 +516,29 @@ def _take_from(t: dict, sources: list["Source"]) -> str | None:
             if not hit:
                 continue
             key = _take_key(src, hit)
-            if db.one("SELECT 1 FROM takeover_seen WHERE track_id=? AND src=?", (t["id"], key)):
-                break   # schon einmal geprueft (z. B. andere Aufnahme laut Fingerabdruck)
-            db.ex("INSERT OR REPLACE INTO takeover_seen(track_id,src,checked) VALUES(?,?,?)", (t["id"], key, db.now_iso()))
-            label = "FLAC" if hit.src.suffix.lower() in albums.LOSSLESS else quality.label(fmt, br)
-            uid = db.ex("""INSERT INTO upgrades(track_id,download_id,release,fmt,level,status,message,created)
-                           VALUES(?,?,?,?,?,'checking',?,?)""",
-                        (t["id"], src.download_id if src.staged else None, src.release, label, quality.level(fmt, br), TAKEN, db.now_iso()))
-            out = _check({"id": uid}, t, hit, fmt, br, src.path, False)
+            # Pruefen und Anlegen in einem Zug: Scan und Album-Mitnahme laufen in parallelen Threads, die Zeilen des
+            # Aufrufers koennen veraltet sein. Sonst bekaeme derselbe Titel zwei offene Vorschlaege.
+            with db._lock:
+                if db.one("SELECT 1 FROM takeover_seen WHERE track_id=? AND src=?", (t["id"], key)):
+                    break   # schon einmal geprueft (z. B. andere Aufnahme laut Fingerabdruck)
+                if db.one(f"SELECT 1 FROM upgrades WHERE track_id=? AND status IN ({','.join('?' * len(OPEN))})", (t["id"], *OPEN)):
+                    return None
+                db.ex("INSERT OR REPLACE INTO takeover_seen(track_id,src,checked) VALUES(?,?,?)", (t["id"], key, db.now_iso()))
+                label = "FLAC" if hit.src.suffix.lower() in albums.LOSSLESS else quality.label(fmt, br)
+                # staged/file gleich mit: _shared und replace muessen die pruefende Zeile sehen (sonst loeschen sie das
+                # Staging unter ihr weg bzw. biegen sie nicht auf das importierte Album um)
+                uid = db.ex("""INSERT INTO upgrades(track_id,download_id,release,fmt,level,status,message,created,staged,file)
+                               VALUES(?,?,?,?,?,'checking',?,?,?,?)""",
+                            (t["id"], src.download_id if src.staged else None, src.release, label, quality.level(fmt, br), TAKEN, db.now_iso(),
+                             str(src.path) if src.staged else None, str(hit.src)))
+            try:
+                out = _check({"id": uid}, t, hit, fmt, br, src.path, False)
+            except Exception:  # noqa: BLE001 - sonst bliebe die Zeile auf 'checking' (Titel bis zum Neustart gesperrt) und der Scan braeche ab
+                log.exception("Album-Mitnahme: Prüfung von %s gegen %s fehlgeschlagen", t["id"], src.release)
+                _cleanup_previews({"preview_old": f"up{uid}-old.m4a", "preview_new": f"up{uid}-new.m4a"})
+                db.ex("DELETE FROM upgrades WHERE id=?", (uid,))
+                db.ex("DELETE FROM takeover_seen WHERE track_id=? AND src=?", (t["id"], key))
+                break
             # Ohne eigenen Download und ohne Suche nach genau diesem Titel: nur mit bestaetigtem Fingerabdruck vorschlagen
             # (der Titelvergleich allein liess "Fremdes Lied" zu "Erstes Lied" passen)
             if out["status"] != "ready" or out.get("fp_score") is None or out["fp_score"] < max(settings.upgrade_fp_reject, 0.6):
@@ -529,7 +550,16 @@ def _take_from(t: dict, sources: list["Source"]) -> str | None:
             if not src.staged:
                 out["staged"] = None
             out["message"] = f"{TAKEN}: {hit.title}"
-            _set(uid, **out)
+            # nur, solange die Zeile noch prueft: delete_track kann sie inzwischen geschlossen haben (Titel entfernt)
+            with db._lock:
+                cur = db.one("SELECT staged FROM upgrades WHERE id=? AND status='checking'", (uid,))
+                if cur and src.staged and cur["staged"] is None:
+                    out.pop("file", None)     # replace hat sie inzwischen auf das importierte Album umgebogen,
+                    out.pop("staged", None)   # das Staging ist weg
+                if not cur or not db.changed(f"UPDATE upgrades SET {', '.join(f'{k}=?' for k in out)} WHERE id=? AND status='checking'",
+                                             (*out.values(), uid)):
+                    _cleanup_previews({"preview_old": out.get("preview_old"), "preview_new": out.get("preview_new")})
+                    return None
             db.ex("UPDATE tracks SET upgrade_checked=?, upgrade_note=? WHERE id=?",
                   (db.now_iso(), f"Kandidat: {src.release} ({TAKEN})"[:500], t["id"]))
             db.event("upgrade", tr("Upgrade-Vorschlag für „{0} – {1}“ {2} {3}", t['artist'], t['title'], TAKEN, src.release))
@@ -617,7 +647,16 @@ async def on_download_complete(d: dict, storage: Path) -> str:
         res = {"status": "failed", "message": str(e)}
     if res["status"] != "ready":
         res["decided"] = db.now_iso()   # bleibt eine Weile ausgegraut unter "Kandidaten laden" stehen (upgrade_pages)
-    _set(u["id"], **res)
+    # Nur schreiben, solange der Vorschlag offen ist: waehrend der Pruefung (Download 'importing', cancel greift nicht)
+    # kann ihn delete_track/drop_other_acts geschlossen haben; sonst kaeme ein Vorschlag fuer einen geloeschten Titel zurueck.
+    # 'ready' bleibt erlaubt: Wiederholung nach Neustart (downloads.recover) mitten zwischen hier und status='done'.
+    if not db.changed(f"UPDATE upgrades SET {', '.join(f'{k}=?' for k in res)} WHERE id=? AND status IN ('downloading','ready')",
+                      (*res.values(), u["id"])):
+        cur = db.one("SELECT status FROM upgrades WHERE id=?", (u["id"],))
+        if cur and cur["status"] in ("rejected", "never"):
+            _cleanup_previews({"preview_old": res.get("preview_old"), "preview_new": res.get("preview_new")})
+            await downloads.cleanup_source(d, storage)
+        return tr("Upgrade für „{0}“ verworfen: Vorschlag inzwischen geschlossen", t['title'])
     # Album-Mitnahme: weitere Titel aus demselben Release vorschlagen, ohne sie einzeln zu laden
     more = 0
     if res["status"] != "failed":
@@ -680,6 +719,11 @@ async def replace(uid: int) -> str:
     old = t["file"]
     marks = await navidrome_marks.read(old)   # Stern/Bewertung lesen, solange Navidrome die alte Datei kennt
     async with sync.LOCK:
+        # Waehrend des Wartens (Navidrome, laufender Sync) kann der Titel umbenannt, verschoben oder entfernt worden sein:
+        # mit dem alten Pfad/Playlistnamen bliebe die echte Datei verwaist und eine Geister-.m3u entstuende
+        t = db.one("SELECT t.*, p.name AS pl FROM tracks t JOIN playlists p ON p.id=t.playlist_id WHERE t.id=?", (u["track_id"],))
+        if not t or t["status"] != "ok" or t["file"] != old:
+            raise ValueError(tr("Titel hat sich inzwischen geändert (entfernt, verschoben oder umbenannt), bitte erneut prüfen."))
         if staged:
             rel = await asyncio.to_thread(albums.import_release, staged)
             downloads.register_album(rel, u["download_id"])
@@ -698,15 +742,21 @@ async def replace(uid: int) -> str:
             raise ValueError(tr("Datei im importierten Album nicht gefunden."))
         fmt, br = library.info(new)
         length, size = library.facts(new)
-        db.ex("""UPDATE tracks SET file=?, format=?, bitrate=?, duration=COALESCE(?,duration), size=?, via='usenet', alt_id=?, updated=?,
-                 fingerprint=NULL WHERE id=?""", (library.rel(new), fmt, br, length, size, u["release"][:200], db.now_iso(), t["id"]))
+        # Reihenfolge: erst die alte Datei wegraeumen (scheitert das, ist noch nichts geaendert), dann Titel und Vorschlag
+        # zusammen umstellen. Vorher zeigte der Titel nach einem Fehler schon auf die neue Datei, der Vorschlag stand wieder
+        # auf 'ready' ohne old_file, und ein zweites Ersetzen merkte sich die neue Datei als "alte".
         trash = None
         if library.is_playlist_file(old):   # nur eigene Playlist-Dateien wegraeumen, nie Album-Dateien
             trash = await asyncio.to_thread(library.to_trash, old, tr("ersetzt durch {0}", u['release']), t["id"])
+        elif staged and old in rel.replaced:   # Album-Datei an derselben Stelle durch das bessere Release ersetzt (import_release)
+            trash = rel.replaced[old]
+            db.ex("UPDATE trash SET track_id=? WHERE trash_path=? AND track_id IS NULL", (t["id"], trash))
         trash_id = db.one("SELECT id FROM trash WHERE trash_path=? ORDER BY id DESC", (trash,))["id"] if trash else None
+        db.ex("""UPDATE tracks SET file=?, format=?, bitrate=?, duration=COALESCE(?,duration), size=?, via='usenet', alt_id=?, updated=?,
+                 fingerprint=NULL WHERE id=?""", (library.rel(new), fmt, br, length, size, u["release"][:200], db.now_iso(), t["id"]))
+        _set(uid, status="replaced", decided=db.now_iso(), message=tr("ersetzt durch {0}", library.rel(new)), staged=None,
+             old_file=old, old_via=t["via"], old_alt_id=t["alt_id"], trash_id=trash_id)
         await asyncio.to_thread(sync._write_m3u, t["playlist_id"], t["pl"])
-    _set(uid, status="replaced", decided=db.now_iso(), message=tr("ersetzt durch {0}", library.rel(new)), staged=None,
-         old_file=old, old_via=t["via"], old_alt_id=t["alt_id"], trash_id=trash_id)
     navidrome_marks.queue(t["id"], old, library.rel(new), marks)
     d = db.one("SELECT * FROM downloads WHERE id=?", (u["download_id"],)) if staged else None
     if d:
@@ -767,10 +817,15 @@ async def undo(uid: int) -> str:
     plan = _undo_plan(u) if u else None
     if not plan:
         raise ValueError(tr("Nicht mehr rückgängig zu machen (alte Datei nicht mehr im Papierkorb oder Titel seither geändert)."))
-    t, old = plan["track"], plan["old"]
     marks = await navidrome_marks.read(plan["new"])
     async with sync.LOCK:
+        plan = _undo_plan(db.one("SELECT * FROM upgrades WHERE id=?", (uid,)))   # neu lesen: inzwischen geaendert/rueckgaengig?
+        if not plan:
+            raise ValueError(tr("Nicht mehr rückgängig zu machen (Titel seither geändert)."))
+        t, old = plan["track"], plan["old"]
         if plan["trash"]:
+            if plan["trash"]["orig_path"] == plan["new"]:   # an derselben Stelle ersetzt: die neue Datei muss dem Platz weichen
+                await asyncio.to_thread(library.to_trash, plan["new"], tr("Upgrade rückgängig: {0}", u['release'])[:300], t["id"])
             await asyncio.to_thread(library.restore, plan["trash"]["id"])
         path = settings.music_dir / old
         fmt, br = library.info(path)
@@ -821,8 +876,12 @@ async def _replace_bg(uid: int) -> None:
     try:
         await replace(uid)
     except Exception as e:  # noqa: BLE001 - jeder Fehler muss den Vorschlag wieder freigeben, sonst haengt er auf "wird ersetzt"
-        _set(uid, status="ready", message=f"Ersetzen fehlgeschlagen: {e}"[:300])
-        db.event("upgrade", f"Ersetzen fehlgeschlagen: {e}", "warn")
+        # nur, solange er noch ersetzt wird: scheitert erst etwas nach dem Umstellen (m3u, Aufraeumen), ist er ersetzt
+        if db.changed("UPDATE upgrades SET status='ready', message=? WHERE id=? AND status='replacing'", (f"Ersetzen fehlgeschlagen: {e}"[:300], uid)):
+            db.event("upgrade", f"Ersetzen fehlgeschlagen: {e}", "warn")
+        else:
+            log.exception("Ersetzen von %s: Fehler nach dem Umstellen", uid)
+            db.event("upgrade", f"Ersetzt, danach Fehler: {e}", "warn")
 
 
 def start_replace(uids: list[int]) -> int:

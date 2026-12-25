@@ -50,10 +50,12 @@ def base_title(artist: str, title: str) -> str:
     """Titel ohne Kuenstlernamen, ohne Klammerzusaetze (Remix, feat., Official Video) und ohne Kanal-Zusaetze."""
     t = re.sub(r"[\(\[\{][^\)\]\}]*[\)\]\}]", " ", title or "")
     t = TITLE_JUNK.sub(" ", t)
-    if artist:
-        t = re.sub(re.escape(artist), " ", t, flags=re.I)
-    t = re.sub(r"\b(feat|ft)\.?\s.*$", " ", t, flags=re.I)
-    return re.sub(r"\s+", " ", t).strip(" -–—:")
+
+    def tidy(x: str) -> str:
+        x = re.sub(r"\b(feat|ft)\.?\s.*$", " ", x, flags=re.I)
+        return re.sub(r"\s+", " ", x).strip(" -–—:")
+    out = tidy(re.sub(rf"(?<!\w){re.escape(artist)}(?!\w)", " ", t, flags=re.I)) if artist else ""   # ganze Woerter: "Muse" nicht aus "Muscle"
+    return out or tidy(t)   # Titel heisst wie der Kuenstler ("Black Sabbath – Black Sabbath"): nicht leer zuruecklassen
 
 
 def clean_artist(a: str) -> str:

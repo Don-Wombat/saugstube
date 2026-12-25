@@ -87,7 +87,8 @@ async def _arr_logs(kind: str, version: str) -> list[dict]:
 async def _sab_logs() -> list[dict]:
     async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0)) as c:
         r = await c.get(f"{settings.sabnzbd_url.rstrip('/')}/api", params={"mode": "warnings", "output": "json", "apikey": settings.sabnzbd_api_key})
-    r.raise_for_status()
+    if not r.is_success:   # nicht raise_for_status: dessen Text enthaelt die URL samt apikey
+        raise LogsError(f"SABnzbd: HTTP {r.status_code}")
     out = []
     for w in r.json().get("warnings") or []:
         if isinstance(w, dict):
