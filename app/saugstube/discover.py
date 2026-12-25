@@ -428,7 +428,9 @@ async def _page_ctx(tab: str) -> dict:
         status = await video_status(kind)
     shelves = data.get("shelves") or []
     spot, spot_from = None, None
-    for sh in shelves:
+    # Tipp bei Filmen/Serien aus "Beliebt bei Streamingdiensten" (alle Anbieter); die anderen
+    # Regale nur, wenn dort nichts ohne Status mit Bild uebrig ist (sonst bliebe der Kopf leer)
+    for sh in sorted(shelves, key=lambda sh: sh.get("id") != "prov") if kind != "music" else shelves:
         spot_from = sh["title"]
         spot = next((x for x in sh["items"] if x["key"] not in hidden and not status.get(x["key"])
                      and (x.get("backdrop") or kind == "music")), None)

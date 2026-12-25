@@ -174,6 +174,22 @@ def _seed_movie():
         "errors": []})
 
 
+def test_spot_aus_streaming_regal(logged_in, fake_arr, monkeypatch):
+    """Tipp kommt aus "Beliebt bei Streamingdiensten", auch wenn das erste Regal einen freien Titel hat."""
+    monkeypatch.setattr(settings, "tmdb_token", "x")
+    discover._store("movie", {"shelves": [{"id": "trend", "title": "Angesagt diese Woche", "src": "TMDB", "items": [tmdb.norm(_tm(3), "movie")]},
+        {"id": "prov", "title": "Beliebt bei Streamingdiensten", "src": "x", "chips": ["Netflix"],
+         "items": [{**tmdb.norm(_tm(61), "movie"), "prov": ["Netflix"]}]}], "errors": []})
+    html = logged_in.get("/entdecken/filme").text
+    spot = html[html.index('id="dspot"'):html.index('id="dspot"') + 3000]
+    assert "Film 61" in spot and "Tipp aus „Beliebt bei Streamingdiensten“" in spot
+    # Streaming-Regal ohne freien Titel: Rueckfall auf die uebrigen Regale
+    discover._store("movie", {"shelves": [{"id": "trend", "title": "Angesagt diese Woche", "src": "TMDB", "items": [tmdb.norm(_tm(3), "movie")]},
+        {"id": "prov", "title": "Beliebt bei Streamingdiensten", "src": "x", "items": [{**tmdb.norm(_tm(1), "movie"), "prov": ["Netflix"]}]}], "errors": []})
+    html = logged_in.get("/entdecken/filme").text
+    assert "Tipp aus „Angesagt diese Woche“" in html
+
+
 def test_page_movies(logged_in, fake_arr, monkeypatch):
     monkeypatch.setattr(settings, "tmdb_token", "x")
     _seed_movie()

@@ -3,6 +3,12 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org); until 1.0 settings and folder names may still
 change between minor versions, and the release notes say how.
 
+## [Unreleased]
+
+### Changed
+- Discover: the tip at the top of Movies and Shows always comes from "Popular on streaming services" (all providers);
+  the other shelves only when nothing without a status and with a picture is left there.
+
 ## [0.19.0] - 2026-12-25
 
 Updating needs no change. No database migration.
